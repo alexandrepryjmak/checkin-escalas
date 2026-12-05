@@ -1,7 +1,7 @@
 -- vincular_pessoa: liga o usuário autenticado aos vínculos ativos de igrejas ativas pelo e-mail.
 -- Todos os nomes são inventados.
 begin;
-select plan(14);
+select plan(19);
 
 insert into auth.users (id, email) values
   ('10000000-0000-0000-0000-000000000001', 'Ana.Souza@Exemplo.com'),
@@ -9,7 +9,8 @@ insert into auth.users (id, email) values
   ('10000000-0000-0000-0000-000000000003', 'carla.dias@exemplo.com'),
   ('10000000-0000-0000-0000-000000000004', 'diego.rocha@exemplo.com'),
   ('10000000-0000-0000-0000-000000000005', 'elisa.melo@exemplo.com'),
-  ('10000000-0000-0000-0000-000000000006', 'nao.cadastrado@exemplo.com');
+  ('10000000-0000-0000-0000-000000000006', 'nao.cadastrado@exemplo.com'),
+  ('10000000-0000-0000-0000-000000000007', 'fabio.nunes@exemplo.com');
 
 insert into checkin.igrejas (id, nome, ativa) values
   ('a0000000-0000-0000-0000-000000000001', 'Igreja A', true),
@@ -72,12 +73,30 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000006","email":"nao.cadastrado@exemplo.com","role":"authenticated"}', true);
 select is((select count(*)::int from checkin.vincular_pessoa()), 0, 'e-mail não cadastrado recebe zero vínculos');
 
+-- 6b. quem já tem outro vínculo na mesma igreja não ganha um segundo
+reset role;
+insert into checkin.vinculos (id, igreja_id, nome, email, perfil, ativo, usuario_id) values
+  ('20000000-0000-0000-0000-000000000007', 'a0000000-0000-0000-0000-000000000002', 'Fábio Nunes', 'fabio.antigo@exemplo.com', 'voluntario', true, '10000000-0000-0000-0000-000000000007'),
+  ('20000000-0000-0000-0000-000000000008', 'a0000000-0000-0000-0000-000000000002', 'Fábio Nunes', 'fabio.nunes@exemplo.com',  'voluntario', true, null);
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000007","email":"fabio.nunes@exemplo.com","role":"authenticated"}', true);
+select is((select count(*)::int from checkin.vincular_pessoa()), 1, 'só o vínculo que ele já tinha na igreja é devolvido');
+reset role;
+select is((select usuario_id from checkin.vinculos where id = '20000000-0000-0000-0000-000000000008'), null, 'o segundo vínculo da mesma igreja não é ligado');
+select is((select count(*)::int from checkin.vinculos where igreja_id = 'a0000000-0000-0000-0000-000000000002' and usuario_id = '10000000-0000-0000-0000-000000000007'), 1, 'continua um vínculo por igreja e usuário');
+
 -- 7. anon não chama
 reset role;
 set local role anon;
 select set_config('request.jwt.claims', '', true);
 select throws_ok($$select * from checkin.vincular_pessoa()$$, '42501', null, 'anon não executa vincular_pessoa');
 reset role;
+
+-- 7b. privilégio de execução, sem depender do erro de usuário nulo
+select ok(not has_function_privilege('anon', 'checkin.vincular_pessoa()', 'execute'), 'anon não tem EXECUTE em vincular_pessoa');
+select ok(not exists (select 1 from pg_proc p, aclexplode(p.proacl) a
+                       where p.oid = 'checkin.vincular_pessoa()'::regprocedure and a.grantee = 0),
+          'PUBLIC não tem EXECUTE em vincular_pessoa');
 
 -- 8. sou_dono continua chamável pelo cliente
 select ok(has_function_privilege('authenticated', 'checkin.sou_dono()', 'execute'), 'authenticated executa sou_dono');

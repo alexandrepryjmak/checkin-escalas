@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { escolherVinculo } from './vinculos'
-import { aceiteValido, perfilExigeTermo, VERSAO_TERMO } from './termo'
+import { aceiteValido, VERSAO_TERMO } from './termo'
 import type { Vinculo } from './tipos'
 
 const v = (igrejaId: string): Vinculo => ({
@@ -30,11 +30,5 @@ describe('termo', () => {
     expect(aceiteValido({ versao: VERSAO_TERMO, revogadoEm: null })).toBe(true)
     expect(aceiteValido({ versao: VERSAO_TERMO, revogadoEm: '2026-12-06T10:00:00Z' })).toBe(false)
     expect(aceiteValido({ versao: '2026-01-v0', revogadoEm: null })).toBe(false)
-  })
-  it('só o voluntário precisa do termo antes do check-in', () => {
-    expect(perfilExigeTermo('voluntario')).toBe(true)
-    expect(perfilExigeTermo('lider')).toBe(false)
-    expect(perfilExigeTermo('admin')).toBe(false)
-    expect(perfilExigeTermo('consulta')).toBe(false)
   })
 })

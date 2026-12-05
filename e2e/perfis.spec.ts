@@ -9,9 +9,9 @@ const menu = (page: Page) => page.getByRole('navigation', { name: 'Menu principa
 
 const casos: [string, string[]][] = [
   ['voluntario', ['Início', 'Histórico', 'Perfil']],
-  ['lider', ['Painel', 'Escalas', 'Relatório']],
-  ['consulta', ['Painel', 'Relatório']],
-  ['admin', ['Painel', 'Escalas', 'Relatório', 'Configurações']],
+  ['lider', ['Painel', 'Escalas', 'Relatório', 'Minhas escalas']],
+  ['consulta', ['Painel', 'Relatório', 'Minhas escalas']],
+  ['admin', ['Painel', 'Escalas', 'Relatório', 'Configurações', 'Minhas escalas']],
   ['dono', ['Igrejas', 'Números']],
 ]
 
@@ -48,4 +48,19 @@ test('as telas de gestão não pedem o termo', async ({ page }) => {
   await entrarComo(page, 'lider')
   await expect(page.getByRole('heading', { name: 'Painel' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Termo de consentimento' })).toHaveCount(0)
+})
+
+test('líder sem aceite: Painel livre, Minhas escalas pede o termo e libera depois', async ({ page }) => {
+  await entrarComo(page, 'lider')
+  await expect(page.getByRole('heading', { name: 'Painel' })).toBeVisible()
+  await menu(page).filter({ hasText: 'Minhas escalas' }).click()
+  await expect(page.getByRole('heading', { name: 'Termo de consentimento' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Fazer check-in' })).toBeDisabled()
+  await expect(page.getByText('Aceite o termo para liberar o check-in')).toBeVisible()
+  await page.getByRole('button', { name: 'Aceitar o termo' }).click()
+  await expect(page.getByRole('button', { name: 'Fazer check-in' })).toBeEnabled()
+  await expect(page.getByText('Aceite o termo para liberar o check-in')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Perfil', exact: true })).toBeVisible()
+  await menu(page).filter({ hasText: 'Painel' }).click()
+  await expect(page.getByRole('heading', { name: 'Painel' })).toBeVisible()
 })

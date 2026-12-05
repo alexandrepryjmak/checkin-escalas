@@ -2,6 +2,10 @@ import type { Perfil } from '../shared/tipos'
 
 export type ItemMenu = { rotulo: string; caminho: string }
 
+/** Quem tem perfil de gestão também pode ser escalado: abre a mesma tela de check-in do voluntário. */
+export const CAMINHO_MINHAS_ESCALAS = '/minhas-escalas'
+const MINHAS_ESCALAS: ItemMenu = { rotulo: 'Minhas escalas', caminho: CAMINHO_MINHAS_ESCALAS }
+
 const POR_PERFIL: Record<Perfil, ItemMenu[]> = {
   voluntario: [
     { rotulo: 'Início', caminho: '/' },
@@ -12,16 +16,19 @@ const POR_PERFIL: Record<Perfil, ItemMenu[]> = {
     { rotulo: 'Painel', caminho: '/painel' },
     { rotulo: 'Escalas', caminho: '/escalas' },
     { rotulo: 'Relatório', caminho: '/relatorio' },
+    MINHAS_ESCALAS,
   ],
   consulta: [
     { rotulo: 'Painel', caminho: '/painel' },
     { rotulo: 'Relatório', caminho: '/relatorio' },
+    MINHAS_ESCALAS,
   ],
   admin: [
     { rotulo: 'Painel', caminho: '/painel' },
     { rotulo: 'Escalas', caminho: '/escalas' },
     { rotulo: 'Relatório', caminho: '/relatorio' },
     { rotulo: 'Configurações', caminho: '/configuracoes' },
+    MINHAS_ESCALAS,
   ],
 }
 

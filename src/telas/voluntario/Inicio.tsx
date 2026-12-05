@@ -1,13 +1,22 @@
+import { Link } from 'react-router-dom'
+import { usarSessao } from '../../cliente/sessao'
 import { usarTermo } from '../../cliente/termo'
 import { Termo } from './Termo'
 
 export function Inicio() {
   const { aceito, ocupado, erro, aceitar } = usarTermo()
+  const { vinculoAtivo } = usarSessao()
+  const gestor = vinculoAtivo?.perfil !== 'voluntario'
   const liberado = aceito === true
 
   return (
     <>
-      <h2>Início</h2>
+      <h2>{gestor ? 'Minhas escalas' : 'Início'}</h2>
+      {gestor && (
+        <p>
+          <Link to="/historico">Histórico</Link> · <Link to="/perfil">Perfil</Link>
+        </p>
+      )}
       <section className="cartao">
         <button type="button" className="botao botao-primario" disabled={!liberado}>
           Fazer check-in
