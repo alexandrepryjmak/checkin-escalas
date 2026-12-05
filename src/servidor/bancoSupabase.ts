@@ -16,11 +16,11 @@ export function urlSupabase(): string {
   return exigir('SUPABASE_URL', process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL)
 }
 
-function falhou(contexto: string, erro: { message: string } | null): void {
+export function falhou(contexto: string, erro: { message: string } | null): void {
   if (erro) throw new Error(`${contexto}: ${erro.message}`)
 }
 
-function criarClienteServico() {
+export function criarClienteServico() {
   return createClient(urlSupabase(), exigir('SUPABASE_SERVICE_ROLE_KEY', process.env.SUPABASE_SERVICE_ROLE_KEY), {
     db: { schema: 'checkin' },
     auth: { persistSession: false, autoRefreshToken: false },
