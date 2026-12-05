@@ -1,7 +1,7 @@
 -- Isolamento entre igrejas, dono da plataforma, usuário sem vínculo e gravação em registros.
 -- Igreja A = a0...01, Igreja B = a0...02. Todos os nomes são inventados.
 begin;
-select plan(70);
+select plan(101);
 
 -- ===== Dados inventados (rodam como superusuário, antes de trocar de papel) =====
 insert into auth.users (id, email) values
@@ -161,6 +161,56 @@ select is((select count(*)::int from checkin.locais), 0, 'inativo: 0 locais');
 select is(checkin.meu_perfil('a0000000-0000-0000-0000-000000000001'), null, 'inativo: meu_perfil é nulo');
 select is(checkin.lidero('30000000-0000-0000-0000-000000000001'), false, 'inativo: lidero é falso');
 select is_empty($$update checkin.vinculos set perfil = 'admin' returning id$$, 'inativo não altera vínculos');
+reset role;
+
+-- ---------- Igreja A desativada: ninguém dela acessa nada ----------
+update checkin.igrejas set ativa = false where id = 'a0000000-0000-0000-0000-000000000001';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","email":"ana.admin@exemplo.com","role":"authenticated"}', true);
+select is((select count(*)::int from checkin.vinculos), 0, 'igreja inativa: admin lê 0 vínculos');
+select is((select count(*)::int from checkin.itens_escala), 0, 'igreja inativa: admin lê 0 itens_escala');
+select is((select count(*)::int from checkin.registros_visiveis), 0, 'igreja inativa: admin lê 0 registros_visiveis');
+select is((select count(*)::int from checkin.locais), 0, 'igreja inativa: admin lê 0 locais');
+select is((select count(*)::int from checkin.regras_igreja), 0, 'igreja inativa: admin lê 0 regras_igreja');
+select throws_ok($$insert into checkin.locais (igreja_id, nome, lat, lng) values ('a0000000-0000-0000-0000-000000000001', 'Salão', -26.0, -48.0)$$, '42501', null, 'igreja inativa: admin não cria local');
+select is_empty($$update checkin.vinculos set nome = 'X' returning id$$, 'igreja inativa: admin não altera vínculos');
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000002","email":"bruno.lider@exemplo.com","role":"authenticated"}', true);
+select is((select count(*)::int from checkin.vinculos), 0, 'igreja inativa: líder lê 0 vínculos');
+select is((select count(*)::int from checkin.itens_escala), 0, 'igreja inativa: líder lê 0 itens_escala');
+select is((select count(*)::int from checkin.registros_visiveis), 0, 'igreja inativa: líder lê 0 registros_visiveis');
+select is((select count(*)::int from checkin.locais), 0, 'igreja inativa: líder lê 0 locais');
+select is((select count(*)::int from checkin.regras_igreja), 0, 'igreja inativa: líder lê 0 regras_igreja');
+select throws_ok($$insert into checkin.itens_escala (igreja_id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim) values ('a0000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000004', '40000000-0000-0000-0000-000000000001', '2026-12-13 22:00+00', '2026-12-14 00:00+00')$$, '42501', null, 'igreja inativa: líder não cria item');
+select throws_ok($$insert into checkin.eventos (igreja_id, nome) values ('a0000000-0000-0000-0000-000000000001', 'Evento')$$, '42501', null, 'igreja inativa: líder não cria evento');
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000003","email":"carla.consulta@exemplo.com","role":"authenticated"}', true);
+select is((select count(*)::int from checkin.vinculos), 0, 'igreja inativa: consulta lê 0 vínculos');
+select is((select count(*)::int from checkin.itens_escala), 0, 'igreja inativa: consulta lê 0 itens_escala');
+select is((select count(*)::int from checkin.registros_visiveis), 0, 'igreja inativa: consulta lê 0 registros_visiveis');
+select is((select count(*)::int from checkin.locais), 0, 'igreja inativa: consulta lê 0 locais');
+select is((select count(*)::int from checkin.regras_igreja), 0, 'igreja inativa: consulta lê 0 regras_igreja');
+select is_empty($$update checkin.itens_escala set fim = fim + interval '1 hour' returning id$$, 'igreja inativa: consulta não altera itens');
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000004","email":"diego.vol@exemplo.com","role":"authenticated"}', true);
+select is((select count(*)::int from checkin.vinculos), 0, 'igreja inativa: voluntário lê 0 vínculos');
+select is((select count(*)::int from checkin.itens_escala), 0, 'igreja inativa: voluntário lê 0 itens_escala');
+select is((select count(*)::int from checkin.registros_visiveis), 0, 'igreja inativa: voluntário lê 0 registros_visiveis');
+select is((select count(*)::int from checkin.locais), 0, 'igreja inativa: voluntário lê 0 locais');
+select is((select count(*)::int from checkin.regras_igreja), 0, 'igreja inativa: voluntário lê 0 regras_igreja');
+select throws_ok($$insert into checkin.aceites_termo (usuario_id, igreja_id, versao) values ('10000000-0000-0000-0000-000000000004', 'a0000000-0000-0000-0000-000000000001', '2026-12-v2')$$, '42501', null, 'igreja inativa: voluntário não registra aceite');
+reset role;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000009","email":"dono@plataforma.com","role":"authenticated"}', true);
+set local role authenticated;
+select is((select ativa from checkin.igrejas where id = 'a0000000-0000-0000-0000-000000000001'), false, 'dono ainda lê a igreja inativa');
+reset role;
+update checkin.igrejas set ativa = true where id = 'a0000000-0000-0000-0000-000000000001';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","email":"ana.admin@exemplo.com","role":"authenticated"}', true);
+select ok((select count(*) from checkin.itens_escala) > 0 and (select count(*) from checkin.vinculos) > 0, 'igreja reativada: admin volta a ler');
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000002","email":"bruno.lider@exemplo.com","role":"authenticated"}', true);
+select ok((select count(*) from checkin.itens_escala) > 0 and (select count(*) from checkin.vinculos) > 0, 'igreja reativada: líder volta a ler');
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000003","email":"carla.consulta@exemplo.com","role":"authenticated"}', true);
+select ok((select count(*) from checkin.itens_escala) > 0 and (select count(*) from checkin.vinculos) > 0, 'igreja reativada: consulta volta a ler');
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000004","email":"diego.vol@exemplo.com","role":"authenticated"}', true);
+select ok((select count(*) from checkin.itens_escala) > 0 and (select count(*) from checkin.vinculos) > 0, 'igreja reativada: voluntário volta a ler');
 reset role;
 
 -- ---------- anon não entra no schema ----------

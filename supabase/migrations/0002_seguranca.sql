@@ -3,6 +3,8 @@
 -- (contagens virão por função security definer em tarefa posterior). Nenhum cliente grava em registros.
 --
 -- As funções auxiliares são security definer para que as políticas não se chamem em círculo.
+-- Igreja com ativa = false não concede nada: meu_perfil, lidero e sou_vinculo exigem igreja ativa,
+-- e todas as políticas e demais auxiliares passam por elas.
 -- Cada uma responde só sobre o próprio usuário autenticado (auth.uid() / e-mail do token):
 -- passar o id de algo de outra igreja devolve falso ou nulo, sem revelar se o id existe.
 
@@ -21,6 +23,7 @@ $$;
 create function checkin.meu_perfil(p_igreja uuid) returns checkin.perfil_igreja
 language sql stable security definer set search_path = checkin, pg_temp as $$
   select v.perfil from checkin.vinculos v
+    join checkin.igrejas g on g.id = v.igreja_id and g.ativa
    where v.igreja_id = p_igreja and v.usuario_id = auth.uid() and v.ativo
    limit 1
 $$;
@@ -31,6 +34,7 @@ language sql stable security definer set search_path = checkin, pg_temp as $$
   select exists (
     select 1 from checkin.vinculo_ministerios vm
       join checkin.vinculos v on v.id = vm.vinculo_id
+      join checkin.igrejas g on g.id = v.igreja_id and g.ativa
      where vm.ministerio_id = p_ministerio
        and v.usuario_id = auth.uid() and v.ativo and v.perfil = 'lider')
 $$;
@@ -40,6 +44,7 @@ create function checkin.sou_vinculo(p_vinculo uuid) returns boolean
 language sql stable security definer set search_path = checkin, pg_temp as $$
   select exists (
     select 1 from checkin.vinculos v
+      join checkin.igrejas g on g.id = v.igreja_id and g.ativa
      where v.id = p_vinculo and v.usuario_id = auth.uid() and v.ativo)
 $$;
 
@@ -236,8 +241,9 @@ create policy regras_admin_alterar on checkin.regras_igreja for update to authen
 create policy eventos_ler on checkin.eventos for select to authenticated
   using (checkin.meu_perfil(igreja_id) in ('admin', 'lider', 'consulta')
          or checkin.no_meu_item(null, id));
-create policy eventos_admin_incluir on checkin.eventos for insert to authenticated
-  with check (checkin.meu_perfil(igreja_id) = 'admin');
+-- líder também cria eventos da própria igreja (Task 6); alterar e apagar ficam com o admin
+create policy eventos_incluir on checkin.eventos for insert to authenticated
+  with check (checkin.meu_perfil(igreja_id) in ('admin', 'lider'));
 create policy eventos_admin_alterar on checkin.eventos for update to authenticated
   using (checkin.meu_perfil(igreja_id) = 'admin') with check (checkin.meu_perfil(igreja_id) = 'admin');
 create policy eventos_admin_apagar on checkin.eventos for delete to authenticated

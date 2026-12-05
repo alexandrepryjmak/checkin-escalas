@@ -1,7 +1,7 @@
 -- Permissões por perfil dentro da mesma igreja, coordenadas exatas e e-mail normalizado.
 -- Igreja A = a0...01, Igreja B = a0...02. Todos os nomes são inventados.
 begin;
-select plan(69);
+select plan(72);
 
 -- ===== Dados inventados (rodam como superusuário, antes de trocar de papel) =====
 insert into auth.users (id, email) values
@@ -99,7 +99,10 @@ select is_empty($$delete from checkin.itens_escala where id = '60000000-0000-000
 select throws_ok($$update checkin.itens_escala set ministerio_id = '30000000-0000-0000-0000-000000000002' where id = '60000000-0000-0000-0000-000000000001'$$, '42501', null, 'líder não move item para ministério que não lidera');
 select throws_ok($$update checkin.itens_escala set entrada = 'presente' where id = '60000000-0000-0000-0000-000000000001'$$, '42501', null, 'líder não altera itens_escala.entrada');
 select throws_ok($$insert into checkin.locais (igreja_id, nome, lat, lng) values ('a0000000-0000-0000-0000-000000000001', 'Salão', -26.0, -48.0)$$, '42501', null, 'líder não cria local');
-select throws_ok($$insert into checkin.eventos (igreja_id, nome) values ('a0000000-0000-0000-0000-000000000001', 'Evento do líder')$$, '42501', null, 'líder não cria evento');
+select lives_ok($$insert into checkin.eventos (igreja_id, nome) values ('a0000000-0000-0000-0000-000000000001', 'Evento do líder')$$, 'líder cria evento na própria igreja');
+select throws_ok($$insert into checkin.eventos (igreja_id, nome) values ('a0000000-0000-0000-0000-000000000002', 'Evento invasor')$$, '42501', null, 'líder não cria evento na igreja B');
+select is_empty($$update checkin.eventos set nome = 'Renomeado' where id = '50000000-0000-0000-0000-000000000001' returning id$$, 'líder não altera evento');
+select is_empty($$delete from checkin.eventos where id = '50000000-0000-0000-0000-000000000001' returning id$$, 'líder não apaga evento');
 reset role;
 
 -- regra da igreja A passa a mostrar local exato só ao admin
