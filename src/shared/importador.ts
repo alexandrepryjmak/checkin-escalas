@@ -1,5 +1,5 @@
 import type { Ministerio, Pessoa } from './gestao'
-import { emailValido, normalizarEmail } from './pessoas'
+import { chaveMinisterio, emailValido, normalizarEmail } from './pessoas'
 
 export type LinhaPessoa = { nome: string; email: string; ministerio: string }
 export type ErroLinha = { linha: number; motivo: string }
@@ -110,10 +110,10 @@ export function prepararImportacao(validas: LinhaPessoa[], pessoas: Pessoa[], mi
   const emails = new Set(pessoas.map((p) => normalizarEmail(p.email)))
   const linhas = validas.map<LinhaPrevia>((l) => ({ ...l, situacao: emails.has(l.email) ? 'ja_cadastrado' : 'novo' }))
   const novas = linhas.filter((l) => l.situacao === 'novo').map(({ nome, email, ministerio }) => ({ nome, email, ministerio }))
-  const conhecidos = new Set(ministerios.map((m) => chave(m.nome)))
+  const conhecidos = new Set(ministerios.map((m) => chaveMinisterio(m.nome)))
   const novos = new Map<string, string>()
   for (const l of novas) {
-    const k = chave(l.ministerio)
+    const k = chaveMinisterio(l.ministerio)
     if (l.ministerio !== '' && !conhecidos.has(k) && !novos.has(k)) novos.set(k, l.ministerio)
   }
   return { linhas, ministeriosNovos: [...novos.values()], novas }

@@ -141,7 +141,7 @@ describe('prepararImportacao', () => {
         { nome: 'Ana Souza', email: 'ana@exemplo.com', ministerio: 'Coral' },
         { nome: 'Hugo Alves', email: 'hugo@exemplo.com', ministerio: 'Coral' },
         { nome: 'Iara Pires', email: 'iara@exemplo.com', ministerio: 'louvor' },
-        { nome: 'Jonas Reis', email: 'jonas@exemplo.com', ministerio: 'MIDIA' },
+        { nome: 'Jonas Reis', email: 'jonas@exemplo.com', ministerio: ' MÍDIA ' },
         { nome: 'Kátia Melo', email: 'katia@exemplo.com', ministerio: 'coral' },
         { nome: 'Lia Farias', email: 'lia@exemplo.com', ministerio: '' },
       ],

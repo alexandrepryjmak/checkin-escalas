@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { usarDados } from '../../cliente/dados'
 import { registrarAcao } from '../../cliente/log'
-import { chave } from '../../shared/importador'
+import { chaveMinisterio } from '../../shared/pessoas'
 import type { Ministerio } from '../../shared/gestao'
 import { mensagemDeErro, usarCarga } from './usarCarga'
 
@@ -14,7 +14,7 @@ export function Ministerios({ igrejaId }: { igrejaId: string }) {
   const [ocupado, setOcupado] = useState(false)
 
   function repetido(texto: string, ignorarId?: string): boolean {
-    return (lista.dados ?? []).some((m) => m.id !== ignorarId && chave(m.nome) === chave(texto))
+    return (lista.dados ?? []).some((m) => m.id !== ignorarId && chaveMinisterio(m.nome) === chaveMinisterio(texto))
   }
 
   async function executar(acao: () => Promise<void>) {

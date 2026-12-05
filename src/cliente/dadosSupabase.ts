@@ -1,5 +1,5 @@
-import { EmailJaCadastrado, type EntradaLog, type Local, type Ministerio, type NovaPessoa, type Pessoa } from '../shared/gestao'
-import { normalizarEmail } from '../shared/pessoas'
+import { EmailJaCadastrado, MinisterioJaExiste, type EntradaLog, type Local, type Ministerio, type NovaPessoa, type Pessoa } from '../shared/gestao'
+import { MENSAGEM_ULTIMO_ADMIN, normalizarEmail } from '../shared/pessoas'
 import { REGRAS_PADRAO, type Regras } from '../shared/regras'
 import type { Perfil, Vinculo } from '../shared/tipos'
 import { aceiteValido, VERSAO_TERMO } from '../shared/termo'
@@ -19,6 +19,10 @@ function conferirEmail(erro: Falha): void {
   if (erro?.code === '23505') throw new EmailJaCadastrado()
 }
 
+function conferirMinisterio(erro: Falha): void {
+  if (erro?.code === '23505') throw new MinisterioJaExiste()
+}
+
 type LinhaLocal = { id: string; nome: string; endereco: string | null; lat: number; lng: number; raio_m: number }
 const paraLocal = (l: LinhaLocal): Local => ({ id: l.id, nome: l.nome, endereco: l.endereco ?? '', lat: l.lat, lng: l.lng, raioM: l.raio_m })
 const colunasLocal = (l: { nome: string; endereco: string; lat: number; lng: number; raioM: number }) => ({
@@ -28,6 +32,23 @@ const colunasLocal = (l: { nome: string; endereco: string; lat: number; lng: num
   lng: l.lng,
   raio_m: l.raioM,
 })
+
+/** Grava pessoa e ministérios numa transação só (função salvar_pessoa); p_vinculo nulo cria. */
+async function salvarPessoaRpc(igrejaId: string, id: string | null, pessoa: NovaPessoa): Promise<string> {
+  const { data, error } = await obterCliente().rpc('salvar_pessoa', {
+    p_igreja: igrejaId,
+    p_vinculo: id,
+    p_nome: pessoa.nome.trim(),
+    p_email: normalizarEmail(pessoa.email),
+    p_perfil: pessoa.perfil,
+    p_ativo: pessoa.ativo,
+    p_ministerios: pessoa.ministerioIds,
+  })
+  conferirEmail(error)
+  if (error?.code === '23514') throw new Error(MENSAGEM_ULTIMO_ADMIN)
+  falhou('salvar_pessoa', error)
+  return data as string
+}
 
 type LinhaPessoa = { id: string; nome: string; email: string; perfil: Perfil; ativo: boolean }
 
@@ -139,12 +160,14 @@ export const dadosSupabase: Dados = {
       .insert({ igreja_id: igrejaId, nome: nome.trim() })
       .select('id, nome')
       .single()
+    conferirMinisterio(error)
     falhou('ministerios', error)
     return data as Ministerio
   },
 
   async renomearMinisterio(id, nome) {
     const { error } = await obterCliente().from('ministerios').update({ nome: nome.trim() }).eq('id', id)
+    conferirMinisterio(error)
     falhou('ministerios', error)
   },
 
@@ -164,76 +187,30 @@ export const dadosSupabase: Dados = {
   },
 
   async criarPessoa(igrejaId, pessoa: NovaPessoa) {
-    const cliente = obterCliente()
-    const { data, error } = await cliente
-      .from('vinculos')
-      .insert({ igreja_id: igrejaId, nome: pessoa.nome.trim(), email: normalizarEmail(pessoa.email), perfil: pessoa.perfil, ativo: pessoa.ativo })
-      .select('id, nome, email, perfil, ativo')
-      .single()
-    conferirEmail(error)
-    falhou('vinculos', error)
-    const criada = data as LinhaPessoa
-    if (pessoa.ministerioIds.length > 0) {
-      const { error: erroLig } = await cliente
-        .from('vinculo_ministerios')
-        .insert(pessoa.ministerioIds.map((m) => ({ igreja_id: igrejaId, vinculo_id: criada.id, ministerio_id: m })))
-      falhou('vinculo_ministerios', erroLig)
-    }
-    return { ...criada, ministerioIds: [...pessoa.ministerioIds] }
+    const id = await salvarPessoaRpc(igrejaId, null, pessoa)
+    return { id, nome: pessoa.nome.trim(), email: normalizarEmail(pessoa.email), perfil: pessoa.perfil, ativo: pessoa.ativo, ministerioIds: [...pessoa.ministerioIds] }
   },
 
   async atualizarPessoa(igrejaId, id, pessoa) {
-    const cliente = obterCliente()
-    const { error } = await cliente
-      .from('vinculos')
-      .update({ nome: pessoa.nome.trim(), email: normalizarEmail(pessoa.email), perfil: pessoa.perfil, ativo: pessoa.ativo })
-      .eq('id', id)
-    conferirEmail(error)
-    falhou('vinculos', error)
-
-    const { data, error: erroAtuais } = await cliente.from('vinculo_ministerios').select('ministerio_id').eq('vinculo_id', id)
-    falhou('vinculo_ministerios', erroAtuais)
-    const atuais = new Set(((data ?? []) as { ministerio_id: string }[]).map((l) => l.ministerio_id))
-    const novos = new Set(pessoa.ministerioIds)
-    const remover = [...atuais].filter((m) => !novos.has(m))
-    const incluir = [...novos].filter((m) => !atuais.has(m))
-    if (remover.length > 0) {
-      const { error: e } = await cliente.from('vinculo_ministerios').delete().eq('vinculo_id', id).in('ministerio_id', remover)
-      falhou('vinculo_ministerios', e)
-    }
-    if (incluir.length > 0) {
-      const { error: e } = await cliente
-        .from('vinculo_ministerios')
-        .insert(incluir.map((m) => ({ igreja_id: igrejaId, vinculo_id: id, ministerio_id: m })))
-      falhou('vinculo_ministerios', e)
-    }
+    await salvarPessoaRpc(igrejaId, id, pessoa)
   },
 
   async desativarPessoa(id) {
     const { error } = await obterCliente().from('vinculos').update({ ativo: false }).eq('id', id)
+    if (error?.code === '23514') throw new Error(MENSAGEM_ULTIMO_ADMIN)
     falhou('vinculos', error)
   },
 
-  async criarPessoasEmLote(igrejaId, pessoas) {
-    if (pessoas.length === 0) return 0
-    const cliente = obterCliente()
-    const { data, error } = await cliente
-      .from('vinculos')
-      .insert(
-        pessoas.map((p) => ({ igreja_id: igrejaId, nome: p.nome.trim(), email: normalizarEmail(p.email), perfil: p.perfil, ativo: p.ativo })),
-      )
-      .select('id, email')
-    conferirEmail(error)
-    falhou('vinculos', error)
-    const idPorEmail = new Map(((data ?? []) as { id: string; email: string }[]).map((l) => [normalizarEmail(l.email), l.id]))
-    const ligacoes = pessoas.flatMap((p) =>
-      p.ministerioIds.map((m) => ({ igreja_id: igrejaId, vinculo_id: idPorEmail.get(normalizarEmail(p.email)) as string, ministerio_id: m })),
-    )
-    if (ligacoes.length > 0) {
-      const { error: erroLig } = await cliente.from('vinculo_ministerios').insert(ligacoes)
-      falhou('vinculo_ministerios', erroLig)
-    }
-    return pessoas.length
+  async importarPessoas(igrejaId, linhas) {
+    if (linhas.length === 0) return { criadas: 0, jaCadastradas: 0, ministeriosCriados: 0 }
+    // uma chamada, uma transação: cria os ministérios que faltam e as pessoas, ou não grava nada
+    const { data, error } = await obterCliente().rpc('importar_pessoas', {
+      p_igreja: igrejaId,
+      p_pessoas: linhas.map((l) => ({ nome: l.nome.trim(), email: normalizarEmail(l.email), ministerio: l.ministerio.trim() })),
+    })
+    falhou('importar_pessoas', error)
+    const r = data as { criadas: number; ja_cadastradas: number; ministerios_criados: number }
+    return { criadas: r.criadas, jaCadastradas: r.ja_cadastradas, ministeriosCriados: r.ministerios_criados }
   },
 
   async lerRegras(igrejaId) {

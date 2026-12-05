@@ -1,5 +1,5 @@
-import { EmailJaCadastrado, type EntradaLog, type Local, type Ministerio, type NovaPessoa, type NovoLocal, type Pessoa } from '../shared/gestao'
-import { normalizarEmail } from '../shared/pessoas'
+import { EmailJaCadastrado, MinisterioJaExiste, type ResultadoImportacao, type EntradaLog, type Local, type Ministerio, type NovaPessoa, type NovoLocal, type Pessoa } from '../shared/gestao'
+import { chaveMinisterio, MENSAGEM_ULTIMO_ADMIN, normalizarEmail, verificarUltimoAdmin } from '../shared/pessoas'
 import { REGRAS_PADRAO, type Regras } from '../shared/regras'
 import type { Perfil, Vinculo } from '../shared/tipos'
 import type { Dados } from './dados'
@@ -76,6 +76,16 @@ export function reiniciarDemo(): void {
 const copiaPessoa = (p: Pessoa): Pessoa => ({ ...p, ministerioIds: [...p.ministerioIds] })
 const copiaRegras = (r: Regras): Regras => ({ ...r, localExatoPara: [...r.localExatoPara] })
 
+/** Mesma recusa do gatilho do banco: a igreja não fica sem administrador ativo. */
+function exigirOutroAdmin(id: string, perfil: Perfil, ativo: boolean): void {
+  if (verificarUltimoAdmin(gestao.pessoas, id, { perfil, ativo })) throw new Error(MENSAGEM_ULTIMO_ADMIN)
+}
+
+/** Ministério de outra igreja ou inexistente é recusado, como em salvar_pessoa. */
+function conferirMinisterios(ids: string[]): void {
+  if (ids.some((m) => !gestao.ministerios.some((x) => x.id === m))) throw new Error('Ministério inexistente')
+}
+
 function emailEmUso(email: string, ignorarId?: string): boolean {
   return gestao.pessoas.some((p) => p.id !== ignorarId && normalizarEmail(p.email) === normalizarEmail(email))
 }
@@ -123,11 +133,13 @@ export const dadosDemo: Dados = {
     return gestao.ministerios.map((m) => ({ ...m }))
   },
   async criarMinisterio(_igrejaId, nome) {
+    if (gestao.ministerios.some((m) => chaveMinisterio(m.nome) === chaveMinisterio(nome))) throw new MinisterioJaExiste()
     const novo: Ministerio = { id: novoId('ministerio'), nome: nome.trim() }
     gestao.ministerios.push(novo)
     return { ...novo }
   },
   async renomearMinisterio(id, nome) {
+    if (gestao.ministerios.some((m) => m.id !== id && chaveMinisterio(m.nome) === chaveMinisterio(nome))) throw new MinisterioJaExiste()
     gestao.ministerios = gestao.ministerios.map((m) => (m.id === id ? { id, nome: nome.trim() } : m))
   },
 
@@ -136,30 +148,55 @@ export const dadosDemo: Dados = {
   },
   async criarPessoa(_igrejaId, pessoa: NovaPessoa) {
     if (emailEmUso(pessoa.email)) throw new EmailJaCadastrado()
+    conferirMinisterios(pessoa.ministerioIds)
     const nova: Pessoa = { id: novoId('pessoa'), ...pessoa, email: normalizarEmail(pessoa.email), ministerioIds: [...pessoa.ministerioIds] }
     gestao.pessoas.push(nova)
     return copiaPessoa(nova)
   },
   async atualizarPessoa(_igrejaId, id, pessoa) {
     if (emailEmUso(pessoa.email, id)) throw new EmailJaCadastrado()
+    conferirMinisterios(pessoa.ministerioIds)
+    exigirOutroAdmin(id, pessoa.perfil, pessoa.ativo)
     gestao.pessoas = gestao.pessoas.map((p) =>
       p.id === id ? { id, ...pessoa, email: normalizarEmail(pessoa.email), ministerioIds: [...pessoa.ministerioIds] } : p,
     )
   },
   async desativarPessoa(id) {
+    const atual = gestao.pessoas.find((p) => p.id === id)
+    if (atual) exigirOutroAdmin(id, atual.perfil, false)
     gestao.pessoas = gestao.pessoas.map((p) => (p.id === id ? { ...p, ativo: false } : p))
   },
-  async criarPessoasEmLote(_igrejaId, pessoas) {
-    const emails = new Set<string>()
-    for (const p of pessoas) {
-      const e = normalizarEmail(p.email)
-      if (emailEmUso(e) || emails.has(e)) throw new EmailJaCadastrado()
-      emails.add(e)
+  async importarPessoas(_igrejaId, linhas): Promise<ResultadoImportacao> {
+    // espelha a função importar_pessoas do banco: tudo ou nada, ministérios só para quem entra
+    const emails = new Set(gestao.pessoas.map((p) => normalizarEmail(p.email)))
+    const ministerios = gestao.ministerios.map((m) => ({ ...m }))
+    const pessoas: Pessoa[] = []
+    let proximo = gestao.proximo
+    let jaCadastradas = 0
+    let ministeriosCriados = 0
+    for (const l of linhas) {
+      const email = normalizarEmail(l.email)
+      if (emails.has(email)) {
+        jaCadastradas++
+        continue
+      }
+      emails.add(email)
+      const ids: string[] = []
+      if (l.ministerio.trim() !== '') {
+        let m = ministerios.find((x) => chaveMinisterio(x.nome) === chaveMinisterio(l.ministerio))
+        if (!m) {
+          m = { id: `ministerio-${proximo++}`, nome: l.ministerio.trim() }
+          ministerios.push(m)
+          ministeriosCriados++
+        }
+        ids.push(m.id)
+      }
+      pessoas.push({ id: `pessoa-${proximo++}`, nome: l.nome.trim(), email, perfil: 'voluntario', ativo: true, ministerioIds: ids })
     }
-    for (const p of pessoas) {
-      gestao.pessoas.push({ id: novoId('pessoa'), ...p, email: normalizarEmail(p.email), ministerioIds: [...p.ministerioIds] })
-    }
-    return pessoas.length
+    gestao.proximo = proximo
+    gestao.ministerios = ministerios
+    gestao.pessoas.push(...pessoas)
+    return { criadas: pessoas.length, jaCadastradas, ministeriosCriados }
   },
 
   async lerRegras() {

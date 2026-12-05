@@ -35,3 +35,8 @@ export function verificarUltimoAdmin(
   const outros = pessoas.filter((x) => x.id !== id && x.perfil === 'admin' && x.ativo)
   return outros.length === 0 ? MENSAGEM_ULTIMO_ADMIN : null
 }
+
+/** Chave de comparação de nome de ministério: igual ao índice único do banco (minúsculas, sem espaços nas pontas). */
+export function chaveMinisterio(nome: string): string {
+  return nome.trim().toLowerCase()
+}

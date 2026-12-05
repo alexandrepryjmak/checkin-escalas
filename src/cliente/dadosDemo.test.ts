@@ -62,15 +62,32 @@ describe('dadosDemo, configurações', () => {
     expect(await dadosDemo.listarLog(IGREJA_DEMO.id)).toEqual([])
   })
 
-  it('importação em lote recusa e-mail que já existe e não grava nada', async () => {
-    const antes = (await dadosDemo.listarPessoas(IGREJA_DEMO.id)).length
-    const base = { perfil: 'voluntario' as const, ativo: true, ministerioIds: [] }
-    await expect(
-      dadosDemo.criarPessoasEmLote(IGREJA_DEMO.id, [
-        { ...base, nome: 'Novo', email: 'novo@exemplo.com' },
-        { ...base, nome: 'Ana de novo', email: 'ana.souza@exemplo.com' },
-      ]),
-    ).rejects.toThrow('Este e-mail já está cadastrado')
-    expect((await dadosDemo.listarPessoas(IGREJA_DEMO.id)).length).toBe(antes)
+  it('importação: pula e-mail já cadastrado, cria ministério só para quem entra e reaproveita por caixa e espaços', async () => {
+    const r = await dadosDemo.importarPessoas(IGREJA_DEMO.id, [
+      { nome: 'Hugo Alves', email: 'hugo@exemplo.com', ministerio: 'Coral' },
+      { nome: 'Iara Pires', email: 'iara@exemplo.com', ministerio: '  CORAL ' },
+      { nome: 'Jonas Reis', email: 'jonas@exemplo.com', ministerio: 'louvor' },
+      { nome: 'Ana de novo', email: 'ANA.souza@exemplo.com', ministerio: 'Teatro' },
+    ])
+    expect(r).toEqual({ criadas: 3, jaCadastradas: 1, ministeriosCriados: 1 })
+    const nomes = (await dadosDemo.listarMinisterios(IGREJA_DEMO.id)).map((m) => m.nome)
+    expect(nomes.filter((n) => n.toLowerCase() === 'coral')).toHaveLength(1)
+    expect(nomes).not.toContain('Teatro')
+    expect((await dadosDemo.importarPessoas(IGREJA_DEMO.id, [{ nome: 'Hugo Alves', email: 'hugo@exemplo.com', ministerio: 'Coral' }])).criadas).toBe(0)
+  })
+
+  it('recusa nome de ministério repetido, sem diferenciar caixa e espaços', async () => {
+    await expect(dadosDemo.criarMinisterio(IGREJA_DEMO.id, '  louvor ')).rejects.toThrow('Já existe um ministério com este nome')
+    const midia = (await dadosDemo.listarMinisterios(IGREJA_DEMO.id)).find((m) => m.nome === 'Mídia')!
+    await expect(dadosDemo.renomearMinisterio(midia.id, 'LOUVOR')).rejects.toThrow('Já existe um ministério com este nome')
+  })
+
+  it('o último admin ativo não é desativado nem rebaixado; com outro admin, pode', async () => {
+    const ana = (await dadosDemo.listarPessoas(IGREJA_DEMO.id)).find((p) => p.id === 'vinculo-demo-ana')!
+    await expect(dadosDemo.desativarPessoa(ana.id)).rejects.toThrow('única pessoa administradora ativa')
+    await expect(dadosDemo.atualizarPessoa(IGREJA_DEMO.id, ana.id, { ...ana, perfil: 'lider' })).rejects.toThrow('única pessoa administradora ativa')
+    await dadosDemo.criarPessoa(IGREJA_DEMO.id, { nome: 'Marta Dias', email: 'marta@exemplo.com', perfil: 'admin', ativo: true, ministerioIds: [] })
+    await dadosDemo.desativarPessoa(ana.id)
+    expect((await dadosDemo.listarPessoas(IGREJA_DEMO.id)).find((p) => p.id === ana.id)?.ativo).toBe(false)
   })
 })

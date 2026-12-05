@@ -146,7 +146,10 @@ export function Pessoas({ igrejaId }: { igrejaId: string }) {
         </table>
       </div>
 
-      <ImportarPessoas igrejaId={igrejaId} pessoas={lista} ministerios={ministerios.dados ?? []} onImportado={aoImportar} />
+      <ImportarPessoas
+        igrejaId={igrejaId} pessoas={lista} ministerios={ministerios.dados ?? []} onImportado={aoImportar}
+        onFalha={() => { pessoas.recarregar(); ministerios.recarregar() }}
+      />
     </>
   )
 }

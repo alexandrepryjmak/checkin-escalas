@@ -20,3 +20,15 @@ export class EmailJaCadastrado extends Error {
     this.name = 'EmailJaCadastrado'
   }
 }
+
+export const MENSAGEM_MINISTERIO_DUPLICADO = 'Já existe um ministério com este nome.'
+
+/** Lançado quando o nome do ministério já existe na igreja (sem diferenciar caixa nem espaços das pontas). */
+export class MinisterioJaExiste extends Error {
+  constructor() {
+    super(MENSAGEM_MINISTERIO_DUPLICADO)
+    this.name = 'MinisterioJaExiste'
+  }
+}
+
+export type ResultadoImportacao = { criadas: number; jaCadastradas: number; ministeriosCriados: number }

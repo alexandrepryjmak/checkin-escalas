@@ -1,5 +1,5 @@
 import { createContext, createElement, useContext, type ReactNode } from 'react'
-import type { EntradaLog, Local, Ministerio, NovaPessoa, NovoLocal, Pessoa } from '../shared/gestao'
+import type { EntradaLog, Local, Ministerio, NovaPessoa, NovoLocal, Pessoa, ResultadoImportacao } from '../shared/gestao'
 import type { Regras } from '../shared/regras'
 import type { Vinculo } from '../shared/tipos'
 import { MODO_DEMO } from './demo'
@@ -28,6 +28,7 @@ export interface Dados {
   excluirLocal(id: string): Promise<void>
 
   listarMinisterios(igrejaId: string): Promise<Ministerio[]>
+  /** Lança MinisterioJaExiste quando o nome já existe na igreja. */
   criarMinisterio(igrejaId: string, nome: string): Promise<Ministerio>
   renomearMinisterio(id: string, nome: string): Promise<void>
 
@@ -38,8 +39,11 @@ export interface Dados {
   atualizarPessoa(igrejaId: string, id: string, pessoa: NovaPessoa): Promise<void>
   /** Desativar mantém o histórico: só marca ativo = false, nunca apaga. */
   desativarPessoa(id: string): Promise<void>
-  /** Cria várias pessoas de uma vez (importação); devolve quantas foram criadas. */
-  criarPessoasEmLote(igrejaId: string, pessoas: NovaPessoa[]): Promise<number>
+  /**
+   * Importação, tudo ou nada: cria os ministérios que faltam (nome sem diferenciar caixa e espaços) e as
+   * pessoas como voluntário, pula e-mails já cadastrados e devolve as contagens.
+   */
+  importarPessoas(igrejaId: string, linhas: { nome: string; email: string; ministerio: string }[]): Promise<ResultadoImportacao>
 
   lerRegras(igrejaId: string): Promise<Regras>
   salvarRegras(igrejaId: string, regras: Regras): Promise<void>

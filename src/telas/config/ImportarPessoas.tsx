@@ -2,7 +2,7 @@ import { useState, type ChangeEvent } from 'react'
 import { usarDados } from '../../cliente/dados'
 import { registrarAcao } from '../../cliente/log'
 import type { Ministerio, Pessoa } from '../../shared/gestao'
-import { chave, lerPlanilhaPessoas, modeloPlanilhaPessoas, prepararImportacao, type ResultadoPlanilha } from '../../shared/importador'
+import { lerPlanilhaPessoas, modeloPlanilhaPessoas, prepararImportacao, type ResultadoPlanilha } from '../../shared/importador'
 import { mensagemDeErro } from './usarCarga'
 
 type Props = {
@@ -11,6 +11,8 @@ type Props = {
   ministerios: Ministerio[]
   /** Chamado depois de gravar, para a lista recarregar. */
   onImportado: (mensagem: string) => void
+  /** Chamado quando a importação falha: a tela recarrega pessoas e ministérios antes de uma nova tentativa. */
+  onFalha: () => void
 }
 
 async function baixarModelo() {
@@ -27,7 +29,7 @@ async function baixarModelo() {
   URL.revokeObjectURL(url)
 }
 
-export function ImportarPessoas({ igrejaId, pessoas, ministerios, onImportado }: Props) {
+export function ImportarPessoas({ igrejaId, pessoas, ministerios, onImportado, onFalha }: Props) {
   const dados = usarDados()
   const [lida, setLida] = useState<ResultadoPlanilha | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -54,26 +56,16 @@ export function ImportarPessoas({ igrejaId, pessoas, ministerios, onImportado }:
     setOcupado(true)
     setErro(null)
     try {
-      // ministérios novos só nascem aqui, depois do clique em importar
-      const idPorChave = new Map(ministerios.map((m) => [chave(m.nome), m.id]))
-      for (const nome of previa.ministeriosNovos) {
-        const criado = await dados.criarMinisterio(igrejaId, nome)
-        idPorChave.set(chave(nome), criado.id)
-        await registrarAcao('Ministério criado', nome)
-      }
-      const novas = previa.novas.map((l) => ({
-        nome: l.nome,
-        email: l.email,
-        perfil: 'voluntario' as const,
-        ativo: true,
-        ministerioIds: l.ministerio === '' ? [] : [idPorChave.get(chave(l.ministerio)) as string],
-      }))
-      const total = await dados.criarPessoasEmLote(igrejaId, novas)
-      await registrarAcao('Pessoas importadas', `${total} ${total === 1 ? 'pessoa' : 'pessoas'}`)
+      // uma chamada só: o banco cria os ministérios que faltam e as pessoas juntos, ou não grava nada
+      const r = await dados.importarPessoas(igrejaId, previa.novas)
+      for (const nome of previa.ministeriosNovos) await registrarAcao('Ministério criado', nome)
+      await registrarAcao('Pessoas importadas', `${r.criadas} ${r.criadas === 1 ? 'pessoa' : 'pessoas'}`)
       setLida(null)
-      onImportado(`${total} ${total === 1 ? 'pessoa importada' : 'pessoas importadas'}.`)
+      onImportado(`${r.criadas} ${r.criadas === 1 ? 'pessoa importada' : 'pessoas importadas'}.`)
     } catch (x) {
       setErro(mensagemDeErro(x))
+      // a lista na tela pode estar velha: recarrega antes de deixar tentar de novo
+      onFalha()
     } finally {
       setOcupado(false)
     }
