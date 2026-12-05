@@ -181,8 +181,8 @@ select ok((select count(*) from checkin.locais) = 1 and (select count(*) from ch
 select throws_ok($$update checkin.itens_escala set entrada = 'presente' where id = '60000000-0000-0000-0000-000000000001'$$, '42501', null, 'voluntário não forja presença no próprio item');
 select is_empty($$update checkin.itens_escala set fim = fim + interval '1 hour' where id = '60000000-0000-0000-0000-000000000001' returning id$$, 'voluntário não altera horário do próprio item');
 select is((select count(*)::int from checkin.inscricoes_push), 1, 'voluntário lê só a própria inscrição de aviso');
-select lives_ok($$insert into checkin.inscricoes_push (usuario_id, endpoint, chaves) values ('10000000-0000-0000-0000-000000000004', 'https://push.exemplo.com/diego-2', '{}')$$, 'voluntário cria a própria inscrição');
-select throws_ok($$insert into checkin.inscricoes_push (usuario_id, endpoint, chaves) values ('10000000-0000-0000-0000-000000000005', 'https://push.exemplo.com/falsa', '{}')$$, '42501', null, 'voluntário não cria inscrição em nome de outra pessoa');
+select lives_ok($$select checkin.salvar_inscricao('https://push.exemplo.com/diego-2', '{"p256dh":"x","auth":"y"}')$$, 'voluntário cria a própria inscrição pela função salvar_inscricao');
+select throws_ok($$insert into checkin.inscricoes_push (usuario_id, endpoint, chaves) values ('10000000-0000-0000-0000-000000000005', 'https://push.exemplo.com/falsa', '{}')$$, '42501', null, 'voluntário não insere inscrição direto na tabela (nem em nome de outra pessoa)');
 select lives_ok($$delete from checkin.inscricoes_push where endpoint = 'https://push.exemplo.com/diego-2'$$, 'voluntário apaga a própria inscrição');
 select is_empty($$delete from checkin.inscricoes_push where endpoint = 'https://push.exemplo.com/hugo' returning id$$, 'voluntário não apaga inscrição de outra pessoa');
 select lives_ok($$update checkin.aceites_termo set revogado_em = now() where usuario_id = '10000000-0000-0000-0000-000000000004'$$, 'voluntário revoga o próprio aceite');
