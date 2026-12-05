@@ -4,6 +4,7 @@ import { CAMINHO_CONFIGURACOES, CAMINHO_ESCALAS, CAMINHO_MINHAS_ESCALAS, type It
 import { Pagina } from './componentes/Pagina'
 import { Historico } from './voluntario/Historico'
 import { Inicio } from './voluntario/Inicio'
+import { Instalar } from './voluntario/Instalar'
 import { Perfil } from './voluntario/Perfil'
 
 // a área do administrador (mapa, planilhas) é pesada: só baixa quando o admin abre Configurações
@@ -49,6 +50,7 @@ export function Rotas({ menu }: { menu: ItemMenu[] }) {
       ))}
       {pessoal && <Route path="/historico" element={<Historico />} />}
       {pessoal && <Route path="/perfil" element={<Perfil />} />}
+      {(pessoal || caminhos.has('/perfil')) && <Route path="/instalar" element={<Instalar />} />}
       <Route path="*" element={<Navigate to={menu[0].caminho} replace />} />
     </Routes>
   )

@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { usarDados } from '../../cliente/dados'
 import { usarSessao } from '../../cliente/sessao'
 import { usarTermo } from '../../cliente/termo'
+import { Link } from 'react-router-dom'
+import { usarAvisos } from '../../cliente/avisos'
+import { TEXTO_ESTADO } from './Instalar'
 import { TextoTermo } from './Termo'
 
 type EstadoPermissao = 'granted' | 'denied' | 'prompt' | null
@@ -44,6 +47,7 @@ export function Perfil() {
   const { usuario, vinculoAtivo, sair } = usarSessao()
   const { aceito, ocupado, erro, aceitar, revogar } = usarTermo()
   const permissao = usarPermissaoLocalizacao()
+  const avisos = usarAvisos()
   const [aceite, setAceite] = useState<{ versao: string; aceitoEm: Date } | null>(null)
   const [confirmando, setConfirmando] = useState(false)
   const igrejaId = vinculoAtivo?.igrejaId ?? null
@@ -80,6 +84,22 @@ export function Perfil() {
           <p>{ROTULO_PERMISSAO[permissao]}</p>
         </section>
       )}
+      <section className="cartao" aria-labelledby="avisos-celular">
+        <h3 id="avisos-celular">Avisos no celular</h3>
+        <p>{TEXTO_ESTADO[avisos.estado]}</p>
+        {avisos.estado === 'inativo' && (
+          <button type="button" className="botao botao-primario" disabled={avisos.ocupado} onClick={() => void avisos.ativar()}>
+            Ativar avisos
+          </button>
+        )}
+        {avisos.estado === 'ativo' && (
+          <button type="button" className="botao" disabled={avisos.ocupado} onClick={() => void avisos.desativar()}>
+            Desativar avisos
+          </button>
+        )}
+        {avisos.erro && <p role="alert" className="erro">{avisos.erro}</p>}
+        <p><Link to="/instalar">Instalar o app e ajustar os avisos</Link></p>
+      </section>
       <section className="cartao" aria-labelledby="consentimento">
         <h3 id="consentimento">Consentimento de localização</h3>
         {aceito === null && <p>Carregando.</p>}

@@ -84,9 +84,18 @@ export function definirPerfilDemo(perfil: PerfilId): void {
   perfilAtual = perfil
 }
 
+/** Aparelhos de aviso da demonstração: endereço e a pessoa de demonstração dona dele agora. */
+let inscricoesPush = new Map<string, { chaves: { p256dh: string; auth: string }; dono: PerfilId }>()
+
+/** Dono atual de cada aparelho (para os testes conferirem que o endereço passa para quem entrou por último). */
+export function inscricoesPushDemo(): { endpoint: string; dono: PerfilId }[] {
+  return [...inscricoesPush].map(([endpoint, i]) => ({ endpoint, dono: i.dono }))
+}
+
 export function reiniciarDemo(): void {
   perfilAtual = 'admin'
   aceitesVigentes = new Map()
+  inscricoesPush = new Map()
   gestao = estadoInicial()
 }
 
@@ -206,6 +215,12 @@ export const dadosDemo: Dados = {
   },
   async revogarTermo(igrejaId) {
     aceitesVigentes.delete(igrejaId)
+  },
+  async salvarInscricaoPush(endpoint, chaves) {
+    inscricoesPush.set(endpoint, { chaves: { ...chaves }, dono: perfilAtual })
+  },
+  async removerInscricaoPush(endpoint) {
+    if (inscricoesPush.get(endpoint)?.dono === perfilAtual) inscricoesPush.delete(endpoint)
   },
   async lerAceiteTermo(igrejaId) {
     const em = aceitesVigentes.get(igrejaId)

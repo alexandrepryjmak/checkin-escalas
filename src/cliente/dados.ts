@@ -36,6 +36,12 @@ export interface Dados {
   /** Check-out não usa localização. Falha com ErroCheckin. */
   fazerCheckout(itemId: string): Promise<RespostaSaida>
 
+  // ---- Avisos no celular (Web Push) ----
+  /** Grava o aparelho no nome de quem está logado; se outra pessoa o tinha, ele passa para esta. */
+  salvarInscricaoPush(endpoint: string, chaves: { p256dh: string; auth: string }): Promise<void>
+  /** Remove só o aparelho da própria pessoa. */
+  removerInscricaoPush(endpoint: string): Promise<void>
+
   // ---- Configurações da igreja (só o administrador; o banco também recusa os demais) ----
   listarLocais(igrejaId: string): Promise<Local[]>
   criarLocal(igrejaId: string, local: NovoLocal): Promise<Local>

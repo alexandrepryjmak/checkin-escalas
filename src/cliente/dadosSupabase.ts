@@ -171,6 +171,15 @@ export const dadosSupabase: Dados = {
     falhou('aceites_termo', error)
   },
 
+  async salvarInscricaoPush(endpoint, chaves) {
+    const { error } = await obterCliente().rpc('salvar_inscricao', { p_endpoint: endpoint, p_chaves: chaves })
+    falhou('salvar_inscricao', error)
+  },
+  async removerInscricaoPush(endpoint) {
+    const { error } = await obterCliente().rpc('remover_inscricao', { p_endpoint: endpoint })
+    falhou('remover_inscricao', error)
+  },
+
   async revogarTermo(igrejaId) {
     const { error } = await obterCliente()
       .from('aceites_termo')

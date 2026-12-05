@@ -7,6 +7,7 @@ import { usarTermo } from '../../cliente/termo'
 import { ErroCheckin } from '../../shared/checkinApi'
 import { estadoDaEscala, HORAS_DEPOIS_DO_FIM, type MinhaEscala, type MinhasEscalas } from '../../shared/minhasEscalas'
 import { mudaDeDia, rotuloData, rotuloHora } from '../gestao/formato'
+import { CartaoAvisos } from './Instalar'
 import { Termo } from './Termo'
 
 /** De quanto em quanto tempo a tela reavalia as janelas (abre, fecha) sem recarregar. */
@@ -218,6 +219,7 @@ export function Inicio() {
           <Link to="/historico">Histórico</Link> · <Link to="/perfil">Perfil</Link>
         </p>
       )}
+      <CartaoAvisos />
       {aceito === false && <p className="ajuda">Aceite o termo para liberar o check-in</p>}
       {erroCarga && <p role="alert" className="erro">{erroCarga}</p>}
       {!carga && !erroCarga && <p>Carregando.</p>}

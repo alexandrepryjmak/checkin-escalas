@@ -129,3 +129,7 @@ tr.inativa td { color: var(--cor-texto-suave); }
 [data-destaque='true'] { outline: 4px solid var(--cor-aviso, #b36b00); outline-offset: 3px; }
 .aviso-localizacao { background: var(--cor-aviso-fundo); color: var(--cor-texto); border-radius: var(--raio); padding: 8px 12px; margin-top: 8px; }
 .aviso-localizacao p { margin: 6px 0; }
+
+.passos-instalar { padding-left: 1.25rem; }
+.passos-instalar li { margin-bottom: 0.5rem; }
+a.botao { display: inline-flex; align-items: center; text-decoration: none; }

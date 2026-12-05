@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { dadosDemo, definirPerfilDemo, registrosDemo, reiniciarDemo, IGREJA_DEMO } from './dadosDemo'
+import { dadosDemo, definirPerfilDemo, inscricoesPushDemo, registrosDemo, reiniciarDemo, IGREJA_DEMO } from './dadosDemo'
 import { PERFIS } from './demo'
 
 beforeEach(() => reiniciarDemo())
@@ -28,6 +28,27 @@ describe('dadosDemo, termo', () => {
     expect(await dadosDemo.termoAceito(IGREJA_DEMO.id)).toBe(true)
     await dadosDemo.revogarTermo(IGREJA_DEMO.id)
     expect(await dadosDemo.termoAceito(IGREJA_DEMO.id)).toBe(false)
+  })
+})
+
+describe('dadosDemo, aparelhos de aviso', () => {
+  const chaves = { p256dh: 'p', auth: 'a' }
+  it('o aparelho passa para quem entrou por último e a outra pessoa perde o acesso', async () => {
+    definirPerfilDemo('voluntario')
+    await dadosDemo.salvarInscricaoPush('https://push.exemplo.com/x', chaves)
+    definirPerfilDemo('lider')
+    await dadosDemo.salvarInscricaoPush('https://push.exemplo.com/x', chaves)
+    expect(inscricoesPushDemo()).toEqual([{ endpoint: 'https://push.exemplo.com/x', dono: 'lider' }])
+  })
+  it('ninguém remove o aparelho de outra pessoa', async () => {
+    definirPerfilDemo('voluntario')
+    await dadosDemo.salvarInscricaoPush('https://push.exemplo.com/x', chaves)
+    definirPerfilDemo('lider')
+    await dadosDemo.removerInscricaoPush('https://push.exemplo.com/x')
+    expect(inscricoesPushDemo()).toHaveLength(1)
+    definirPerfilDemo('voluntario')
+    await dadosDemo.removerInscricaoPush('https://push.exemplo.com/x')
+    expect(inscricoesPushDemo()).toHaveLength(0)
   })
 })
 
