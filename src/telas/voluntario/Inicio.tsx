@@ -118,13 +118,14 @@ function CartaoEscala({ item, carga, agora, liberado, ocupado, aviso, destaque, 
           {ocupado ? 'Lendo a localização' : 'Fazer check-in'}
         </button>
       )}
+      {/* o termo trata da localização; o check-out não lê localização e fica disponível mesmo depois de revogar */}
       {podeSair && (
         <button
           ref={destaque === 'saida' ? botaoRef : undefined}
           type="button"
           className="botao botao-checkout"
           data-destaque={destaque === 'saida' ? 'true' : undefined}
-          disabled={!liberado || ocupado}
+          disabled={ocupado}
           onClick={onCheckout}
         >
           Encerrar

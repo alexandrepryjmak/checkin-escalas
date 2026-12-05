@@ -143,11 +143,33 @@ test('revogar o consentimento em Perfil bloqueia um novo check-in', async ({ pag
   await expect(page.getByText('Aceite o termo para liberar o check-in')).toBeVisible()
 })
 
+/** Conta as leituras de localização da página (instalado antes de qualquer script do app). */
+async function contarLeituras(page: Page) {
+  await page.addInitScript(() => {
+    const geo = navigator.geolocation
+    const w = window as unknown as { __leituras: { atual: number; observar: number } }
+    w.__leituras = { atual: 0, observar: 0 }
+    const atual = geo.getCurrentPosition.bind(geo)
+    const observar = geo.watchPosition.bind(geo)
+    geo.getCurrentPosition = (...a: Parameters<Geolocation['getCurrentPosition']>) => {
+      w.__leituras.atual++
+      return atual(...a)
+    }
+    geo.watchPosition = (...a: Parameters<Geolocation['watchPosition']>) => {
+      w.__leituras.observar++
+      return observar(...a)
+    }
+  })
+  return () => page.evaluate(() => (window as unknown as { __leituras: { atual: number; observar: number } }).__leituras)
+}
+
 test('o link do aviso leva ao item e destaca o botão, sem ler a localização sozinho', async ({ page, context }) => {
   await context.grantPermissions(['geolocation'])
   await context.setGeolocation(TEMPLO)
+  const leituras = await contarLeituras(page)
   await prepararVoluntario(page)
   await page.clock.fastForward('01:45:00')
+  expect(await leituras()).toEqual({ atual: 0, observar: 0 })
 
   const templo = cartao(page, 'Templo principal')
   const id = await templo.getAttribute('data-item-id')
@@ -159,10 +181,41 @@ test('o link do aviso leva ao item e destaca o botão, sem ler a localização s
   const botao = templo.getByRole('button', { name: 'Fazer check-in' })
   await expect(botao).toHaveAttribute('data-destaque', 'true')
   await expect(botao).toBeFocused()
-  // nada foi registrado sem o toque
+  // nada foi lido nem registrado sem o toque, nem depois de a tela reavaliar a janela
+  await page.clock.fastForward('00:00:30')
+  expect(await leituras()).toEqual({ atual: 0, observar: 0 })
   await expect(templo).not.toContainText('Presença confirmada')
+
   await botao.click()
   await expect(templo).toContainText('Presença confirmada às 17:45')
+  expect(await leituras()).toEqual({ atual: 1, observar: 0 })
+
+  // check-out não lê a localização
+  await templo.getByRole('button', { name: 'Encerrar' }).click()
+  await expect(templo).toContainText('Saída confirmada')
+  expect(await leituras()).toEqual({ atual: 1, observar: 0 })
+})
+
+test('depois de revogar o consentimento, Encerrar continua funcionando e novo check-in fica indisponível', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation(TEMPLO)
+  await prepararVoluntario(page, { salaDeEnsaio: true })
+  await page.clock.fastForward('01:45:00')
+  const templo = cartao(page, 'Templo principal')
+  await templo.getByRole('button', { name: 'Fazer check-in' }).click()
+  await expect(templo).toContainText('Presença confirmada às 17:45')
+
+  await menu(page).getByRole('link', { name: 'Perfil' }).click()
+  await page.getByRole('button', { name: 'Revogar consentimento' }).click()
+  await page.getByRole('button', { name: 'Confirmar revogação' }).click()
+  await expect(page.getByText('O check-in está indisponível')).toBeVisible()
+  await menu(page).getByRole('link', { name: 'Início' }).click()
+
+  await expect(cartao(page, 'Sala de ensaio').getByRole('button', { name: 'Fazer check-in' })).toBeDisabled()
+  await expect(templo.getByRole('button', { name: 'Encerrar' })).toBeEnabled()
+  await templo.getByRole('button', { name: 'Encerrar' }).click()
+  await expect(templo).toContainText('Saída confirmada às 17:45')
+  await expect(templo).toContainText('antes do fim')
 })
 
 test('quem tem perfil de gestão faz check-in em Minhas escalas, inclusive pelo link do aviso', async ({ page, context }) => {

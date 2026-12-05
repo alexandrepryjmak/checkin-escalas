@@ -152,7 +152,7 @@ describe('dadosDemo, check-in pela mesma regra do servidor', () => {
     ])
     definirPerfilDemo('voluntario')
     const { itens } = await dadosDemo.listarMinhasEscalas(IGREJA_DEMO.id, 'vinculo-demo-diego', new Date(0))
-    return itens[0].id
+    return itens[itens.length - 1].id
   }
 
   it('no raio não guarda coordenadas; fora guarda', async () => {
@@ -180,6 +180,17 @@ describe('dadosDemo, check-in pela mesma regra do servidor', () => {
     await dadosDemo.aceitarTermo(IGREJA_DEMO.id)
     definirPerfilDemo('lider')
     await expect(dadosDemo.fazerCheckin(id, { ...TEMPLO, precisaoM: 10 })).rejects.toMatchObject({ codigo: 'item_de_outra_pessoa' })
+  })
+
+  it('check-out depois de revogar o termo funciona; novo check-in não', async () => {
+    const id = await escalarDiego(new Date(Date.now() + 10 * 60_000))
+    await dadosDemo.aceitarTermo(IGREJA_DEMO.id)
+    await dadosDemo.fazerCheckin(id, { ...TEMPLO, precisaoM: 10 })
+    await dadosDemo.revogarTermo(IGREJA_DEMO.id)
+    expect(await dadosDemo.fazerCheckout(id)).toEqual({ situacao: 'encerrada_antes' })
+    const outro = await escalarDiego(new Date(Date.now() + 20 * 60_000))
+    definirPerfilDemo('voluntario')
+    await expect(dadosDemo.fazerCheckin(outro, { ...TEMPLO, precisaoM: 10 })).rejects.toMatchObject({ codigo: 'sem_termo' })
   })
 
   it('check-out sem entrada devolve sem_entrada', async () => {

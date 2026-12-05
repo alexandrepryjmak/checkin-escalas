@@ -79,7 +79,7 @@ function lerLeitura(e: EntradaCheckin): { lat: number; lng: number; precisaoM: n
 
 /**
  * Decide e grava um toque. A ordem das verificações é parte do contrato:
- * leitura inválida, item inexistente, item de outra pessoa, sem termo, e só então as regras.
+ * leitura inválida, item inexistente, item de outra pessoa, sem termo (só na entrada), e só então as regras.
  * Os campos são conferidos um a um porque vêm de um corpo JSON não confiável.
  */
 export async function registrarCheckin(banco: Banco, e: EntradaCheckin): Promise<Resultado> {
@@ -92,8 +92,8 @@ export async function registrarCheckin(banco: Banco, e: EntradaCheckin): Promise
   const item = await banco.carregarItem(e.itemId)
   if (!item) return falha(404, 'item_inexistente')
   if (item.vinculoUsuarioId !== e.usuarioId || !item.vinculoAtivo || !item.igrejaAtiva) return falha(403, 'item_de_outra_pessoa')
-  if (!(await banco.termoVigente(e.usuarioId, item.igrejaId, VERSAO_TERMO))) return falha(403, 'sem_termo')
 
+  // check-out não lê localização: não depende do termo, e quem revogou depois da entrada ainda consegue encerrar
   if (e.tipo === 'saida') {
     const r = avaliarSaida({ agora: e.agora, fim: item.fim, entrada: item.entrada, atual: item.saida })
     if ('erro' in r) return falha(409, r.erro)
@@ -102,6 +102,7 @@ export async function registrarCheckin(banco: Banco, e: EntradaCheckin): Promise
     return { status: 200, corpo: { situacao: r.situacao } }
   }
 
+  if (!(await banco.termoVigente(e.usuarioId, item.igrejaId, VERSAO_TERMO))) return falha(403, 'sem_termo')
   const regras = await banco.carregarRegras(item.igrejaId)
   const r = avaliarEntrada({ agora: e.agora, inicio: item.inicio, fim: item.fim, regras, local: item.local, leitura: leitura!, atual: item.entrada })
   if ('erro' in r) return falha(409, r.erro)
@@ -120,7 +121,7 @@ export async function registrarCheckin(banco: Banco, e: EntradaCheckin): Promise
 
 export type Autenticador = (req: Request) => Promise<{ usuarioId: string; email: string }>
 
-const json = (status: number, corpo: unknown) =>
+export const json = (status: number, corpo: unknown) =>
   new Response(JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } })
 
 /** Tudo o que a função HTTP faz: método, token, corpo e a regra. O id do usuário vem só do token. */

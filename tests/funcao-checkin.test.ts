@@ -198,6 +198,18 @@ describe('saída', () => {
     expect(banco.registros[1]).toEqual({ itemId: ITEM, tipo: 'saida', situacao: 'confirmada', em: h('21:05'), distanciaM: null, lat: null, lng: null, precisaoM: null })
   })
 
+  it('saída depois de revogar o termo funciona: o check-out não usa localização', async () => {
+    await entrada(h('18:41'))
+    banco.aceites[0].revogadoEm = h('19:30')
+    expect(await saida(h('20:30'))).toEqual({ status: 200, corpo: { situacao: 'encerrada_antes' } })
+    expect(banco.registros[1]).toMatchObject({ tipo: 'saida', lat: null, lng: null, precisaoM: null })
+  })
+
+  it('saída sem nunca ter aceitado o termo e sem entrada continua sem_entrada', async () => {
+    banco.aceites.length = 0
+    expect(await saida(h('20:30'))).toEqual({ status: 409, corpo: { erro: 'sem_entrada' } })
+  })
+
   it('duas saídas em paralelo gravam um registro', async () => {
     await entrada(h('18:41'))
     const respostas = await Promise.all([saida(h('21:05')), saida(h('21:05'))])
