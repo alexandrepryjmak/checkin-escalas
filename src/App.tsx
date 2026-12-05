@@ -1,29 +1,90 @@
-import { useState } from 'react'
+import { BrowserRouter, NavLink } from 'react-router-dom'
+import { ProvedorDados } from './cliente/dados'
 import { MODO_DEMO, NOME_APP, PERFIS, type PerfilId } from './cliente/demo'
+import { ProvedorSessao, usarSessao } from './cliente/sessao'
+import { Entrar } from './telas/Entrar'
+import { menuDaSessao } from './telas/menus'
+import { Rotas } from './telas/Rotas'
+import { SemAcesso } from './telas/SemAcesso'
 
-export function App() {
-  const [perfil, setPerfil] = useState<PerfilId>('admin')
-  const rotuloPerfil = PERFIS.find((p) => p.id === perfil)?.rotulo
-
+function Cabecalho() {
+  const { perfilDemo, trocarPerfilDemo, vinculos, vinculoAtivo, trocarIgreja, usuario, sair } = usarSessao()
   return (
-    <>
-      <header>
+    <header className="cabecalho">
+      <div className="cabecalho-topo">
         <h1>{NOME_APP}</h1>
         {MODO_DEMO && <span className="selo-demo">Demonstração</span>}
-        {MODO_DEMO && (
-          <label>
-            Perfil de demonstração
-            <select value={perfil} onChange={(e) => setPerfil(e.target.value as PerfilId)}>
-              {PERFIS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.rotulo}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </header>
-      <main>{MODO_DEMO && <p>Perfil atual: {rotuloPerfil}</p>}</main>
+      </div>
+      {MODO_DEMO && perfilDemo && (
+        <label className="campo">
+          Perfil de demonstração
+          <select value={perfilDemo} onChange={(e) => trocarPerfilDemo(e.target.value as PerfilId)}>
+            {PERFIS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.rotulo}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {MODO_DEMO && perfilDemo && (
+        <p className="ajuda cabecalho-linha">Perfil atual: {PERFIS.find((p) => p.id === perfilDemo)?.rotulo}</p>
+      )}
+      {vinculos.length > 1 && vinculoAtivo && (
+        <label className="campo">
+          Igreja
+          <select value={vinculoAtivo.igrejaId} onChange={(e) => trocarIgreja(e.target.value)}>
+            {vinculos.map((v) => (
+              <option key={v.igrejaId} value={v.igrejaId}>
+                {v.igrejaNome}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {!MODO_DEMO && usuario && (
+        <button type="button" className="botao botao-discreto" onClick={() => void sair()}>
+          Sair
+        </button>
+      )}
+    </header>
+  )
+}
+
+function Conteudo() {
+  const { carregando, erro, usuario, vinculos, vinculoAtivo, dono } = usarSessao()
+
+  if (carregando) return <p>Carregando.</p>
+  if (!usuario) return <Entrar />
+  if (erro) return <p role="alert" className="erro">Não foi possível carregar a sua sessão: {erro}</p>
+  if (vinculos.length === 0 && !dono) return <SemAcesso />
+
+  const menu = menuDaSessao(vinculoAtivo?.perfil ?? null, dono)
+  return (
+    <>
+      <nav aria-label="Menu principal" className="menu">
+        {menu.map((item) => (
+          <NavLink key={item.caminho} to={item.caminho} end>
+            {item.rotulo}
+          </NavLink>
+        ))}
+      </nav>
+      <main>
+        <Rotas menu={menu} />
+      </main>
     </>
+  )
+}
+
+export function App() {
+  return (
+    <BrowserRouter>
+      <ProvedorDados>
+        <ProvedorSessao>
+          <Cabecalho />
+          <Conteudo />
+        </ProvedorSessao>
+      </ProvedorDados>
+    </BrowserRouter>
   )
 }

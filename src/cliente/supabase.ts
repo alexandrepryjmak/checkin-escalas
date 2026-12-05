@@ -11,3 +11,11 @@ export function criarCliente(
 ) {
   return createClient(url, chave, { db: { schema: ESQUEMA } })
 }
+
+let clienteUnico: ClienteCheckin | null = null
+
+/** Cliente compartilhado pelo app (um só, para a sessão de login ser a mesma em todo lugar). */
+export function obterCliente(): ClienteCheckin {
+  clienteUnico ??= criarCliente()
+  return clienteUnico
+}
