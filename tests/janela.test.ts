@@ -28,6 +28,14 @@ describe('janela', () => {
   })
 })
 
+describe('validarRegras, teto de 24 horas', () => {
+  it('aceita 1440 e recusa 1441 em aviso, abertura e fechamento', () => {
+    expect(validarRegras({ ...REGRAS_PADRAO, avisoMin: 1440, abreMin: 1440, fechaMin: 1440 })).toEqual([])
+    expect(validarRegras({ ...REGRAS_PADRAO, avisoMin: 1441, abreMin: 1441 }).length).toBeGreaterThan(0)
+    expect(validarRegras({ ...REGRAS_PADRAO, fechaMin: 1441 }).length).toBeGreaterThan(0)
+  })
+})
+
 describe('validarRegras', () => {
   it('aceita as regras padrão sem erros', () => {
     expect(validarRegras(REGRAS_PADRAO)).toEqual([])

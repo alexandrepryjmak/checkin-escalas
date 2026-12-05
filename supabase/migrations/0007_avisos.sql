@@ -119,6 +119,13 @@ revoke execute on function
   checkin.tique_avisos()
   from public, anon, authenticated;
 
+-- O notificador (service_role) pede a lista de avisos devidos ao banco, que é quem decide.
+grant execute on function checkin.avisos_a_enviar(timestamptz) to service_role;
+
+-- Teto de sanidade (24 h) para aviso, abertura e fechamento: o cálculo dos avisos conta com isso.
+alter table checkin.regras_igreja
+  add constraint regras_igreja_minutos_max check (aviso_min <= 1440 and abre_min <= 1440 and fecha_min <= 1440);
+
 -- ---------- Agenda ----------
 do $$
 begin
@@ -135,6 +142,8 @@ drop policy inscricoes_incluir on checkin.inscricoes_push;
 revoke insert (usuario_id, endpoint, chaves) on checkin.inscricoes_push from authenticated;
 
 -- Grava (ou reatribui) o aparelho à pessoa logada: quem entrou por último no aparelho é o dono dele.
+-- Só passa para outra pessoa quem apresenta as mesmas chaves do aparelho (o navegador do aparelho as tem);
+-- saber o endereço não basta, senão alguém calaria os avisos de outra pessoa. O dono atual pode trocar as chaves.
 create function checkin.salvar_inscricao(p_endpoint text, p_chaves jsonb) returns void
 language plpgsql security definer set search_path = checkin, pg_temp as $$
 begin
@@ -151,7 +160,11 @@ begin
   end if;
   insert into checkin.inscricoes_push (usuario_id, endpoint, chaves)
   values (auth.uid(), p_endpoint, jsonb_build_object('p256dh', p_chaves ->> 'p256dh', 'auth', p_chaves ->> 'auth'))
-  on conflict (endpoint) do update set usuario_id = excluded.usuario_id, chaves = excluded.chaves;
+  on conflict (endpoint) do update set usuario_id = excluded.usuario_id, chaves = excluded.chaves
+    where checkin.inscricoes_push.usuario_id = auth.uid() or checkin.inscricoes_push.chaves = excluded.chaves;
+  if not found then
+    raise exception 'Este aparelho já está ligado a outra pessoa' using errcode = '42501';
+  end if;
 end $$;
 
 -- Remove só o aparelho da própria pessoa (a segurança por linha filtra o resto). SECURITY INVOKER.

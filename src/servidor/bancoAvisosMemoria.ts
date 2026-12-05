@@ -1,3 +1,4 @@
+import { selecionarAvisos } from '../shared/avisos'
 import type { Regras } from '../shared/regras'
 import type { BancoAvisos, CandidatoAviso, Inscricao } from './avisos'
 
@@ -19,20 +20,16 @@ export function criarBancoAvisosMemoria(): BancoAvisosMemoria {
     regras: new Map(),
     inscricoes: [],
 
-    async carregarCandidatos(desde, ate) {
-      const copia = b.candidatos
-        .filter((c) => c.fim.getTime() >= desde.getTime() && c.inicio.getTime() <= ate.getTime())
-        .map((c) => ({ ...c }))
+    async listarDevidos(agora) {
+      // gêmea em memória de avisos_a_enviar: só vínculo ativo, com usuário, em igreja ativa
+      const ativos = b.candidatos.filter((c) => c.usuarioId !== null && c.vinculoAtivo && c.igrejaAtiva).map((c) => ({ ...c }))
+      await Promise.resolve()
+      return selecionarAvisos(agora, ativos, b.regras)
+    },
+    async carregarDetalhes(itemIds) {
+      const copia = b.candidatos.filter((c) => itemIds.includes(c.id)).map((c) => ({ ...c }))
       await Promise.resolve()
       return copia
-    },
-    async carregarRegras(igrejaIds) {
-      const m = new Map<string, Regras>()
-      for (const id of igrejaIds) {
-        const r = b.regras.get(id)
-        if (r) m.set(id, { ...r })
-      }
-      return m
     },
     async reivindicar(itemId, tipo, em) {
       const c = b.candidatos.find((x) => x.id === itemId)

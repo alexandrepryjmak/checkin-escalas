@@ -18,6 +18,9 @@ export const REGRAS_PADRAO: Regras = {
   localExatoPara: ['admin', 'lider'],
 }
 
+/** Teto de sanidade (24 h) para aviso, abertura e fechamento: o notificador e o banco contam com isso. */
+export const MAX_MINUTOS_JANELA = 1440
+
 const inteiroNaoNegativo = (n: number) => Number.isInteger(n) && n >= 0
 
 /** Lista de erros em português; vazia quando as regras são válidas. */
@@ -31,6 +34,9 @@ export function validarRegras(r: Regras): string[] {
   ]
   for (const [nome, valor] of minutos) {
     if (!inteiroNaoNegativo(valor)) erros.push(`${nome} deve ser um número inteiro de minutos, zero ou maior.`)
+  }
+  for (const [nome, valor] of [['O aviso de entrada', r.avisoMin], ['A abertura da janela', r.abreMin], ['O fechamento da janela', r.fechaMin]] as [string, number][]) {
+    if (inteiroNaoNegativo(valor) && valor > MAX_MINUTOS_JANELA) erros.push(`${nome} não pode passar de ${MAX_MINUTOS_JANELA} minutos (24 horas).`)
   }
   if (r.abreMin < r.avisoMin) erros.push('O aviso não pode sair antes da abertura da janela.')
   if (r.fechaMin <= r.toleranciaMin) erros.push('O fechamento da janela deve ser depois da tolerância de atraso.')

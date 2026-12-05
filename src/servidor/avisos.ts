@@ -2,8 +2,7 @@
 // (netlify/functions/enviar-avisos.ts) liga esta lógica ao banco real e ao serviço de push.
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { partesLocais } from '../shared/escala'
-import { selecionarAvisos, type AvisoDevido, type ItemAviso } from '../shared/avisos'
-import type { Regras } from '../shared/regras'
+import type { AvisoDevido, ItemAviso } from '../shared/avisos'
 
 /** Item candidato a aviso, com o que a notificação precisa. Nunca traz coordenadas nem outras pessoas. */
 export type CandidatoAviso = ItemAviso & {
@@ -19,10 +18,14 @@ export type Inscricao = { endpoint: string; chaves: { p256dh: string; auth: stri
 
 /** Porta do banco do notificador (chave de serviço). bancoAvisosSupabase é a real; bancoAvisosMemoria serve aos testes. */
 export interface BancoAvisos {
-  /** Itens que ainda podem ter aviso: terminam em `desde` ou depois e começam até `ate`. */
-  carregarCandidatos(desde: Date, ate: Date): Promise<CandidatoAviso[]>
-  /** Regras das igrejas pedidas; igreja sem regras gravadas fica de fora (vale o padrão). */
-  carregarRegras(igrejaIds: string[]): Promise<Map<string, Regras>>
+  /**
+   * Avisos devidos em `agora`, decididos pelo banco (função avisos_a_enviar, a mesma que o tique usa para
+   * decidir se chama a função). Já só traz vínculo ativo, com usuário, em igreja ativa. Em memória, quem
+   * decide é selecionarAvisos (src/shared/avisos.ts): as duas regras são gêmeas e se mantêm juntas.
+   */
+  listarDevidos(agora: Date): Promise<AvisoDevido[]>
+  /** Detalhes dos itens pedidos (evento, local, pessoa, fuso). Item que sumiu fica de fora. */
+  carregarDetalhes(itemIds: string[]): Promise<CandidatoAviso[]>
   /** Reivindica o aviso de forma atômica: grava a marca só se ainda estava vazia. Devolve se foi esta chamada que ganhou. */
   reivindicar(itemId: string, tipo: 'entrada' | 'saida', em: Date): Promise<boolean>
   listarInscricoes(usuarioId: string): Promise<Inscricao[]>
@@ -35,11 +38,6 @@ export type EnviarPush = (inscricao: Inscricao, carga: string) => Promise<Result
 
 export type ResumoAvisos = { enviados: number; falhas: number; inscricoes_removidas: number }
 export type CargaAviso = { titulo: string; corpo: string; url: string }
-
-/** Margem de busca: itens que começam até 24 h adiante entram no cálculo (avisos e janelas são de minutos). */
-const HORIZONTE_MS = 24 * 3600_000
-/** O aviso de saída vale até 60 min depois do fim; uma hora de folga na leitura cobre isso. */
-const FOLGA_FIM_MS = 3600_000
 
 function horaLocal(d: Date, fuso: string): string {
   try {
@@ -94,17 +92,15 @@ async function enviarUm(banco: BancoAvisos, enviar: EnviarPush, c: CandidatoAvis
  */
 export async function enviarAvisos(banco: BancoAvisos, enviar: EnviarPush, agora: Date): Promise<ResumoAvisos> {
   const resumo: ResumoAvisos = { enviados: 0, falhas: 0, inscricoes_removidas: 0 }
-  const todos = await banco.carregarCandidatos(new Date(agora.getTime() - FOLGA_FIM_MS), new Date(agora.getTime() + HORIZONTE_MS))
-  const candidatos = todos.filter((c) => c.usuarioId !== null && c.vinculoAtivo && c.igrejaAtiva)
-  if (candidatos.length === 0) return resumo
+  const devidos: AvisoDevido[] = await banco.listarDevidos(agora)
+  if (devidos.length === 0) return resumo
 
-  // igreja sem regras gravadas fica fora do mapa e selecionarAvisos usa o padrão
-  const regrasPorIgreja = await banco.carregarRegras([...new Set(candidatos.map((c) => c.igrejaId))])
-  const porId = new Map(candidatos.map((c) => [c.id, c]))
-  const devidos: AvisoDevido[] = selecionarAvisos(agora, candidatos, regrasPorIgreja)
+  const detalhes = await banco.carregarDetalhes([...new Set(devidos.map((d) => d.itemId))])
+  const porId = new Map(detalhes.filter((c) => c.usuarioId !== null && c.vinculoAtivo && c.igrejaAtiva).map((c) => [c.id, c]))
 
   for (const aviso of devidos) {
-    const c = porId.get(aviso.itemId)!
+    const c = porId.get(aviso.itemId)
+    if (!c) continue
     try {
       if (!(await banco.reivindicar(aviso.itemId, aviso.tipo, agora))) continue
       await enviarUm(banco, enviar, c, aviso.tipo, resumo)

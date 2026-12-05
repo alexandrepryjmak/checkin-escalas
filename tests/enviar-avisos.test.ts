@@ -244,6 +244,13 @@ describe('enviarAvisos', () => {
     expect(envios).toHaveLength(0)
   })
 
+  it('aviso devido com fechamento de 24 h, 20 h depois do início, ainda é enviado (a lista vem do banco, sem janela de busca)', async () => {
+    banco.regras.set(IGREJA, { ...REGRAS_PADRAO, abreMin: 1440, fechaMin: 1440 })
+    const { enviar, envios } = remetente()
+    await enviarAvisos(banco, enviar, new Date(h('19:00').getTime() + 20 * 3600_000))
+    expect(envios).toHaveLength(1)
+  })
+
   it('usa as regras da igreja: aviso de 20 min sai às 18h40', async () => {
     banco.regras.set(IGREJA, { ...REGRAS_PADRAO, avisoMin: 20 })
     const { enviar, envios } = remetente()

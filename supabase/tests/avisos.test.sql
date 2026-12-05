@@ -13,7 +13,7 @@
 --  H. igreja com fechamento de 90 min estende a janela do aviso de entrada.
 --  I. igreja sem regras gravadas usa o padrão (A, B, C, E, F acima rodam numa igreja sem regras).
 begin;
-select plan(81);
+select plan(90);
 
 -- ===== Dados =====
 insert into auth.users (id, email) values
@@ -199,10 +199,16 @@ select is((select count(*)::int from checkin.inscricoes_push where endpoint = 'h
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000002","role":"authenticated"}', true);
-select lives_ok($$select checkin.salvar_inscricao('https://push.exemplo.com/aparelho-1', '{"p256dh":"chave-b","auth":"auth-b"}')$$, 'Elisa entra no mesmo aparelho e assume o endpoint');
+select throws_ok($$select checkin.salvar_inscricao('https://push.exemplo.com/aparelho-1', '{"p256dh":"chave-b","auth":"auth-b"}')$$, '42501', null, 'outra pessoa com o endpoint mas chaves diferentes é recusada');
+reset role;
+select is((select usuario_id from checkin.inscricoes_push where endpoint = 'https://push.exemplo.com/aparelho-1'), '10000000-0000-0000-0000-000000000001'::uuid, 'chaves diferentes: Diego continua dono do aparelho');
+select is((select chaves ->> 'p256dh' from checkin.inscricoes_push where endpoint = 'https://push.exemplo.com/aparelho-1'), 'chave-a', 'chaves diferentes: as chaves de Diego não foram trocadas');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000002","role":"authenticated"}', true);
+select lives_ok($$select checkin.salvar_inscricao('https://push.exemplo.com/aparelho-1', '{"p256dh":"chave-a","auth":"auth-a"}')$$, 'Elisa entra no mesmo aparelho (mesmas chaves) e assume o endpoint');
 reset role;
 select is((select usuario_id from checkin.inscricoes_push where endpoint = 'https://push.exemplo.com/aparelho-1'), '10000000-0000-0000-0000-000000000002'::uuid, 'o aparelho agora é de Elisa');
-select is((select chaves ->> 'p256dh' from checkin.inscricoes_push where endpoint = 'https://push.exemplo.com/aparelho-1'), 'chave-b', 'as chaves foram trocadas');
+select is((select chaves ->> 'p256dh' from checkin.inscricoes_push where endpoint = 'https://push.exemplo.com/aparelho-1'), 'chave-a', 'as chaves continuam as do aparelho');
 select is((select count(*)::int from checkin.inscricoes_push where endpoint = 'https://push.exemplo.com/aparelho-1'), 1, 'continua um registro só por endpoint');
 
 set local role authenticated;
@@ -210,6 +216,11 @@ select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-0000000
 select is((select count(*)::int from checkin.inscricoes_push), 0, 'Diego não tem mais o aparelho');
 reset role;
 
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000002","role":"authenticated"}', true);
+select lives_ok($$select checkin.salvar_inscricao('https://push.exemplo.com/aparelho-1', '{"p256dh":"chave-nova","auth":"auth-nova"}')$$, 'a dona atual troca as chaves do próprio aparelho (rotação)');
+reset role;
+select is((select chaves ->> 'p256dh' from checkin.inscricoes_push where endpoint = 'https://push.exemplo.com/aparelho-1'), 'chave-nova', 'rotação: chaves novas gravadas');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000002","role":"authenticated"}', true);
 select lives_ok($$select checkin.remover_inscricao('https://push.exemplo.com/aparelho-1')$$, 'Elisa remove o próprio aparelho');
@@ -225,6 +236,12 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated"}', true);
 select throws_ok($$select checkin.salvar_inscricao('https://push.exemplo.com/sem-usuario', '{"p256dh":"a","auth":"b"}')$$, '42501', null, 'sem usuário identificado, a função recusa');
 reset role;
+
+-- ===== service_role pede a lista; teto de 24 h nas regras =====
+select is(has_function_privilege('service_role', 'checkin.avisos_a_enviar(timestamptz)', 'execute'), true, 'service_role executa avisos_a_enviar');
+select is(has_function_privilege('service_role', 'checkin.virar_situacoes(timestamptz)', 'execute'), false, 'service_role não executa virar_situacoes');
+select throws_ok($$insert into checkin.regras_igreja (igreja_id, fecha_min) values ('a0000000-0000-0000-0000-00000000000d', 1441)$$, '23514', null, 'fecha_min acima de 1440 é recusado');
+select lives_ok($$insert into checkin.regras_igreja (igreja_id, aviso_min, abre_min, fecha_min) values ('a0000000-0000-0000-0000-00000000000d', 1440, 1440, 1440)$$, '1440 é aceito');
 
 select * from finish();
 rollback;

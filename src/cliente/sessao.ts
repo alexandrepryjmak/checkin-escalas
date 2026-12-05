@@ -1,7 +1,8 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Vinculo } from '../shared/tipos'
 import { escolherVinculo } from '../shared/vinculos'
-import { usarDados, type DadosSessao } from './dados'
+import { desativarAvisos } from './avisos'
+import { usarDados, type Dados, type DadosSessao } from './dados'
 import { definirPerfilDemo, PESSOAS_DEMO } from './dadosDemo'
 import { MODO_DEMO, type PerfilId } from './demo'
 import { obterCliente } from './supabase'
@@ -40,6 +41,20 @@ function lembrarIgreja(id: string): void {
   } catch {
     // navegador sem armazenamento: a escolha vale só até recarregar
   }
+}
+
+/**
+ * Sair: antes de encerrar a sessão, desliga os avisos deste aparelho (ainda logado, para o banco aceitar),
+ * para quem saiu não continuar recebendo escala num celular compartilhado. Falha ao desligar (sem rede,
+ * sem suporte) não impede de sair.
+ */
+export async function encerrarSessao(dados: Pick<Dados, 'salvarInscricaoPush' | 'removerInscricaoPush'>, sairDoSupabase: () => Promise<void>): Promise<void> {
+  try {
+    await desativarAvisos(dados)
+  } catch {
+    // o aparelho pode seguir assinado; a próxima pessoa que entrar assume a assinatura
+  }
+  await sairDoSupabase()
 }
 
 const ContextoSessao = createContext<Sessao | null>(null)
@@ -100,10 +115,12 @@ export function ProvedorSessao({ children }: { children: ReactNode }) {
   }, [])
 
   const sair = useCallback(async () => {
-    if (MODO_DEMO) return
-    await obterCliente().auth.signOut()
-    setUsuarioReal(null)
-  }, [])
+    await encerrarSessao(dados, async () => {
+      if (MODO_DEMO) return
+      await obterCliente().auth.signOut()
+      setUsuarioReal(null)
+    })
+  }, [dados])
 
   const entrar = useCallback(async () => {
     const { error } = await obterCliente().auth.signInWithOAuth({
