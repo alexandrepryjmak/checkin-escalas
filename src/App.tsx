@@ -64,7 +64,7 @@ function Conteudo() {
     <>
       <nav aria-label="Menu principal" className="menu">
         {menu.map((item) => (
-          <NavLink key={item.caminho} to={item.caminho} end>
+          <NavLink key={item.caminho} to={item.caminho} end={item.caminho === '/'}>
             {item.rotulo}
           </NavLink>
         ))}

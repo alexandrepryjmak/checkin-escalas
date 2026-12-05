@@ -1,4 +1,6 @@
 import { createContext, createElement, useContext, type ReactNode } from 'react'
+import type { EntradaLog, Local, Ministerio, NovaPessoa, NovoLocal, Pessoa } from '../shared/gestao'
+import type { Regras } from '../shared/regras'
 import type { Vinculo } from '../shared/tipos'
 import { MODO_DEMO } from './demo'
 import { dadosDemo } from './dadosDemo'
@@ -17,6 +19,34 @@ export interface Dados {
   termoAceito(igrejaId: string): Promise<boolean>
   aceitarTermo(igrejaId: string): Promise<void>
   revogarTermo(igrejaId: string): Promise<void>
+
+  // ---- Configurações da igreja (só o administrador; o banco também recusa os demais) ----
+  listarLocais(igrejaId: string): Promise<Local[]>
+  criarLocal(igrejaId: string, local: NovoLocal): Promise<Local>
+  atualizarLocal(id: string, local: NovoLocal): Promise<void>
+  /** Falha com mensagem clara se o local já está em alguma escala. */
+  excluirLocal(id: string): Promise<void>
+
+  listarMinisterios(igrejaId: string): Promise<Ministerio[]>
+  criarMinisterio(igrejaId: string, nome: string): Promise<Ministerio>
+  renomearMinisterio(id: string, nome: string): Promise<void>
+
+  listarPessoas(igrejaId: string): Promise<Pessoa[]>
+  /** Lança EmailJaCadastrado quando o e-mail já existe na igreja. */
+  criarPessoa(igrejaId: string, pessoa: NovaPessoa): Promise<Pessoa>
+  /** Lança EmailJaCadastrado quando o novo e-mail é de outra pessoa da igreja. */
+  atualizarPessoa(igrejaId: string, id: string, pessoa: NovaPessoa): Promise<void>
+  /** Desativar mantém o histórico: só marca ativo = false, nunca apaga. */
+  desativarPessoa(id: string): Promise<void>
+  /** Cria várias pessoas de uma vez (importação); devolve quantas foram criadas. */
+  criarPessoasEmLote(igrejaId: string, pessoas: NovaPessoa[]): Promise<number>
+
+  lerRegras(igrejaId: string): Promise<Regras>
+  salvarRegras(igrejaId: string, regras: Regras): Promise<void>
+
+  listarLog(igrejaId: string): Promise<EntradaLog[]>
+  /** Acrescenta uma linha ao registro de ações. Nunca recebe localização nem e-mail de terceiros. */
+  registrarAcao(igrejaId: string, acao: string, alvo: string): Promise<void>
 }
 
 const ContextoDados = createContext<Dados | null>(null)

@@ -4,6 +4,8 @@ export type ItemMenu = { rotulo: string; caminho: string }
 
 /** Quem tem perfil de gestão também pode ser escalado: abre a mesma tela de check-in do voluntário. */
 export const CAMINHO_MINHAS_ESCALAS = '/minhas-escalas'
+/** A área do administrador tem subtelas: a rota casa com tudo abaixo deste caminho. */
+export const CAMINHO_CONFIGURACOES = '/configuracoes'
 const MINHAS_ESCALAS: ItemMenu = { rotulo: 'Minhas escalas', caminho: CAMINHO_MINHAS_ESCALAS }
 
 const POR_PERFIL: Record<Perfil, ItemMenu[]> = {
@@ -27,7 +29,7 @@ const POR_PERFIL: Record<Perfil, ItemMenu[]> = {
     { rotulo: 'Painel', caminho: '/painel' },
     { rotulo: 'Escalas', caminho: '/escalas' },
     { rotulo: 'Relatório', caminho: '/relatorio' },
-    { rotulo: 'Configurações', caminho: '/configuracoes' },
+    { rotulo: 'Configurações', caminho: CAMINHO_CONFIGURACOES },
     MINHAS_ESCALAS,
   ],
 }
