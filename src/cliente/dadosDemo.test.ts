@@ -91,3 +91,35 @@ describe('dadosDemo, configurações', () => {
     expect((await dadosDemo.listarPessoas(IGREJA_DEMO.id)).find((p) => p.id === ana.id)?.ativo).toBe(false)
   })
 })
+
+describe('dadosDemo, escalas', () => {
+  const base = { ministerioId: 'ministerio-louvor', vinculoId: 'vinculo-demo-diego', inicio: new Date('2030-01-06T22:00:00Z'), fim: new Date('2030-01-07T00:00:00Z') }
+
+  it('pessoa já escalada no mesmo evento, local e início é pulada e contada, não duplicada', async () => {
+    const ev = await dadosDemo.criarEvento(IGREJA_DEMO.id, 'Culto de domingo, 19h')
+    const item = { ...base, eventoId: ev.id, localId: 'local-templo' }
+    expect(await dadosDemo.criarItensEscala(IGREJA_DEMO.id, [item])).toEqual({ criados: 1, jaEscalados: 0 })
+    expect(await dadosDemo.criarItensEscala(IGREJA_DEMO.id, [item, { ...item, inicio: new Date('2030-01-13T22:00:00Z') }])).toEqual({ criados: 1, jaEscalados: 1 })
+    expect(await dadosDemo.criarItensEscala(IGREJA_DEMO.id, [item, item])).toEqual({ criados: 0, jaEscalados: 2 })
+    expect(await dadosDemo.listarItensEscala(IGREJA_DEMO.id, new Date('2029-01-01T00:00:00Z'))).toHaveLength(2)
+  })
+
+  it('outro local no mesmo horário é permitido', async () => {
+    const ev = await dadosDemo.criarEvento(IGREJA_DEMO.id, 'Culto')
+    const r = await dadosDemo.criarItensEscala(IGREJA_DEMO.id, [
+      { ...base, eventoId: ev.id, localId: 'local-templo' },
+      { ...base, eventoId: ev.id, localId: 'local-ensaio' },
+    ])
+    expect(r).toEqual({ criados: 2, jaEscalados: 0 })
+  })
+
+  it('líder só escala o ministério que lidera e só pessoas dele; só o administrador renomeia e apaga evento', async () => {
+    definirPerfilDemo('lider')
+    const ev = await dadosDemo.criarEvento(IGREJA_DEMO.id, 'Culto')
+    const fora = { ...base, eventoId: ev.id, localId: 'local-templo', ministerioId: 'ministerio-recepcao', vinculoId: 'pessoa-elisa' }
+    await expect(dadosDemo.criarItensEscala(IGREJA_DEMO.id, [fora])).rejects.toThrow()
+    await expect(dadosDemo.criarItensEscala(IGREJA_DEMO.id, [{ ...base, eventoId: ev.id, localId: 'local-templo', vinculoId: 'pessoa-elisa' }])).rejects.toThrow()
+    await expect(dadosDemo.renomearEvento(ev.id, 'Outro')).rejects.toThrow()
+    await expect(dadosDemo.excluirEvento(ev.id)).rejects.toThrow()
+  })
+})

@@ -1,4 +1,5 @@
 import { EmailJaCadastrado, MinisterioJaExiste, type EntradaLog, type Local, type Ministerio, type NovaPessoa, type Pessoa } from '../shared/gestao'
+import type { Evento, ItemEscala } from '../shared/escala'
 import { MENSAGEM_ULTIMO_ADMIN, normalizarEmail } from '../shared/pessoas'
 import { REGRAS_PADRAO, type Regras } from '../shared/regras'
 import type { Perfil, Vinculo } from '../shared/tipos'
@@ -243,6 +244,79 @@ export const dadosSupabase: Dados = {
         { onConflict: 'igreja_id' },
       )
     falhou('regras_igreja', error)
+  },
+
+  async lerFuso(igrejaId) {
+    const { data, error } = await obterCliente().from('igrejas').select('fuso').eq('id', igrejaId).single()
+    falhou('igrejas', error)
+    return (data as { fuso: string }).fuso
+  },
+
+  async listarEventos(igrejaId) {
+    const { data, error } = await obterCliente().from('eventos').select('id, nome, repete_semanal').eq('igreja_id', igrejaId).order('nome')
+    falhou('eventos', error)
+    return ((data ?? []) as { id: string; nome: string; repete_semanal: boolean }[]).map<Evento>((e) => ({ id: e.id, nome: e.nome, repeteSemanal: e.repete_semanal }))
+  },
+
+  async criarEvento(igrejaId, nome) {
+    const { data, error } = await obterCliente()
+      .from('eventos')
+      .insert({ igreja_id: igrejaId, nome: nome.trim() })
+      .select('id, nome, repete_semanal')
+      .single()
+    falhou('eventos', error)
+    const e = data as { id: string; nome: string; repete_semanal: boolean }
+    return { id: e.id, nome: e.nome, repeteSemanal: e.repete_semanal }
+  },
+
+  async renomearEvento(id, nome) {
+    const { error } = await obterCliente().from('eventos').update({ nome: nome.trim() }).eq('id', id)
+    falhou('eventos', error)
+  },
+
+  async excluirEvento(id) {
+    const { error } = await obterCliente().from('eventos').delete().eq('id', id)
+    falhou('eventos', error)
+  },
+
+  async listarItensEscala(igrejaId, desde) {
+    const { data, error } = await obterCliente()
+      .from('itens_escala')
+      .select('id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim, entrada')
+      .eq('igreja_id', igrejaId)
+      .gte('fim', desde.toISOString())
+      .order('inicio')
+      .limit(2000)
+    falhou('itens_escala', error)
+    type Linha = { id: string; evento_id: string; ministerio_id: string; vinculo_id: string; local_id: string; inicio: string; fim: string; entrada: ItemEscala['entrada'] }
+    return ((data ?? []) as Linha[]).map<ItemEscala>((l) => ({
+      id: l.id, eventoId: l.evento_id, ministerioId: l.ministerio_id, vinculoId: l.vinculo_id, localId: l.local_id,
+      inicio: new Date(l.inicio), fim: new Date(l.fim), entrada: l.entrada,
+    }))
+  },
+
+  async criarItensEscala(igrejaId, itens) {
+    if (itens.length === 0) return { criados: 0, jaEscalados: 0 }
+    // um insert só (uma transação): o índice único pula quem já está escalado; entrada e saída ficam com o banco
+    const { data, error } = await obterCliente()
+      .from('itens_escala')
+      .upsert(
+        itens.map((i) => ({
+          igreja_id: igrejaId, evento_id: i.eventoId, ministerio_id: i.ministerioId, vinculo_id: i.vinculoId,
+          local_id: i.localId, inicio: i.inicio.toISOString(), fim: i.fim.toISOString(),
+        })),
+        { onConflict: 'vinculo_id,evento_id,local_id,inicio', ignoreDuplicates: true },
+      )
+      .select('id')
+    falhou('itens_escala', error)
+    const criados = (data ?? []).length
+    return { criados, jaEscalados: itens.length - criados }
+  },
+
+  async removerItensEscala(ids) {
+    if (ids.length === 0) return
+    const { error } = await obterCliente().from('itens_escala').delete().in('id', ids)
+    falhou('itens_escala', error)
   },
 
   async listarLog(igrejaId) {

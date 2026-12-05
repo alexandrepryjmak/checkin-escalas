@@ -6,6 +6,7 @@ export type ItemMenu = { rotulo: string; caminho: string }
 export const CAMINHO_MINHAS_ESCALAS = '/minhas-escalas'
 /** A área do administrador tem subtelas: a rota casa com tudo abaixo deste caminho. */
 export const CAMINHO_CONFIGURACOES = '/configuracoes'
+export const CAMINHO_ESCALAS = '/escalas'
 const MINHAS_ESCALAS: ItemMenu = { rotulo: 'Minhas escalas', caminho: CAMINHO_MINHAS_ESCALAS }
 
 const POR_PERFIL: Record<Perfil, ItemMenu[]> = {
@@ -16,7 +17,7 @@ const POR_PERFIL: Record<Perfil, ItemMenu[]> = {
   ],
   lider: [
     { rotulo: 'Painel', caminho: '/painel' },
-    { rotulo: 'Escalas', caminho: '/escalas' },
+    { rotulo: 'Escalas', caminho: CAMINHO_ESCALAS },
     { rotulo: 'Relatório', caminho: '/relatorio' },
     MINHAS_ESCALAS,
   ],
@@ -27,7 +28,7 @@ const POR_PERFIL: Record<Perfil, ItemMenu[]> = {
   ],
   admin: [
     { rotulo: 'Painel', caminho: '/painel' },
-    { rotulo: 'Escalas', caminho: '/escalas' },
+    { rotulo: 'Escalas', caminho: CAMINHO_ESCALAS },
     { rotulo: 'Relatório', caminho: '/relatorio' },
     { rotulo: 'Configurações', caminho: CAMINHO_CONFIGURACOES },
     MINHAS_ESCALAS,

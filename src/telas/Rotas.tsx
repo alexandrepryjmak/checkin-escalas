@@ -1,16 +1,24 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { CAMINHO_CONFIGURACOES, CAMINHO_MINHAS_ESCALAS, type ItemMenu } from './menus'
+import { CAMINHO_CONFIGURACOES, CAMINHO_ESCALAS, CAMINHO_MINHAS_ESCALAS, type ItemMenu } from './menus'
 import { Pagina } from './componentes/Pagina'
 import { Inicio } from './voluntario/Inicio'
 import { Perfil } from './voluntario/Perfil'
 
 // a área do administrador (mapa, planilhas) é pesada: só baixa quando o admin abre Configurações
+const Escalas = lazy(() => import('./gestao/Escalas').then((m) => ({ default: m.Escalas })))
 const Configuracoes = lazy(() => import('./config/Configuracoes').then((m) => ({ default: m.Configuracoes })))
 
 function elemento(item: ItemMenu) {
   if (item.caminho === '/' || item.caminho === CAMINHO_MINHAS_ESCALAS) return <Inicio />
   if (item.caminho === '/perfil') return <Perfil />
+  if (item.caminho === CAMINHO_ESCALAS) {
+    return (
+      <Suspense fallback={<p>Carregando.</p>}>
+        <Escalas />
+      </Suspense>
+    )
+  }
   if (item.caminho === CAMINHO_CONFIGURACOES) {
     return (
       <Suspense fallback={<p>Carregando.</p>}>

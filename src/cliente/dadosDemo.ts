@@ -1,4 +1,5 @@
 import { EmailJaCadastrado, MinisterioJaExiste, type ResultadoImportacao, type EntradaLog, type Local, type Ministerio, type NovaPessoa, type NovoLocal, type Pessoa } from '../shared/gestao'
+import { chaveDuplicidade, type Evento, type ItemEscala, type ResultadoCriacao } from '../shared/escala'
 import { chaveMinisterio, MENSAGEM_ULTIMO_ADMIN, normalizarEmail, verificarUltimoAdmin } from '../shared/pessoas'
 import { REGRAS_PADRAO, type Regras } from '../shared/regras'
 import type { Perfil, Vinculo } from '../shared/tipos'
@@ -30,6 +31,8 @@ type EstadoGestao = {
   pessoas: Pessoa[]
   regras: Regras
   log: EntradaLog[]
+  eventos: Evento[]
+  itens: ItemEscala[]
   proximo: number
 }
 
@@ -37,6 +40,7 @@ function estadoInicial(): EstadoGestao {
   return {
     locais: [
       { id: 'local-templo', nome: 'Templo principal', endereco: 'Rua Exemplo, 100', lat: -26.2433, lng: -48.6384, raioM: 100 },
+      { id: 'local-ensaio', nome: 'Sala de ensaio', endereco: 'Rua Exemplo, 100, fundos', lat: -26.2434, lng: -48.6385, raioM: 60 },
     ],
     ministerios: [
       { id: MINISTERIO_DEMO, nome: 'Louvor' },
@@ -53,6 +57,8 @@ function estadoInicial(): EstadoGestao {
     ],
     regras: { ...REGRAS_PADRAO, localExatoPara: [...REGRAS_PADRAO.localExatoPara] },
     log: [],
+    eventos: [],
+    itens: [],
     proximo: 1,
   }
 }
@@ -88,6 +94,20 @@ function conferirMinisterios(ids: string[]): void {
 
 function emailEmUso(email: string, ignorarId?: string): boolean {
   return gestao.pessoas.some((p) => p.id !== ignorarId && normalizarEmail(p.email) === normalizarEmail(email))
+}
+
+const SEM_PERMISSAO = 'Sem permissão para esta ação'
+
+/** Ministérios que o perfil atual gerencia: todos para o administrador, só o do líder para o líder. */
+function ministeriosGeridos(): string[] | 'todos' {
+  if (perfilAtual === 'admin') return 'todos'
+  if (perfilAtual === 'lider') return [MINISTERIO_DEMO]
+  return []
+}
+
+function geroMinisterio(id: string): boolean {
+  const g = ministeriosGeridos()
+  return g === 'todos' || g.includes(id)
 }
 
 export const dadosDemo: Dados = {
@@ -204,6 +224,63 @@ export const dadosDemo: Dados = {
   },
   async salvarRegras(_igrejaId, regras) {
     gestao.regras = copiaRegras(regras)
+  },
+
+  async lerFuso() {
+    return 'America/Sao_Paulo'
+  },
+  async listarEventos() {
+    if (perfilAtual === 'voluntario' || perfilAtual === 'dono') return []
+    return gestao.eventos.map((e) => ({ ...e }))
+  },
+  async criarEvento(_igrejaId, nome) {
+    if (perfilAtual !== 'admin' && perfilAtual !== 'lider') throw new Error(SEM_PERMISSAO)
+    const novo: Evento = { id: novoId('evento'), nome: nome.trim(), repeteSemanal: false }
+    gestao.eventos.push(novo)
+    return { ...novo }
+  },
+  async renomearEvento(id, nome) {
+    if (perfilAtual !== 'admin') throw new Error(SEM_PERMISSAO)
+    gestao.eventos = gestao.eventos.map((e) => (e.id === id ? { ...e, nome: nome.trim() } : e))
+  },
+  async excluirEvento(id) {
+    if (perfilAtual !== 'admin') throw new Error(SEM_PERMISSAO)
+    gestao.eventos = gestao.eventos.filter((e) => e.id !== id)
+    gestao.itens = gestao.itens.filter((i) => i.eventoId !== id)
+  },
+  async listarItensEscala(_igrejaId, desde) {
+    return gestao.itens
+      .filter((i) => i.fim.getTime() >= desde.getTime() && geroMinisterio(i.ministerioId))
+      .sort((a, b) => a.inicio.getTime() - b.inicio.getTime())
+      .map((i) => ({ ...i }))
+  },
+  async criarItensEscala(_igrejaId, itens): Promise<ResultadoCriacao> {
+    // espelha o banco: tudo ou nada nas permissões, e duplicidade (inclusive dentro do lote) é pulada
+    for (const i of itens) {
+      if (!geroMinisterio(i.ministerioId)) throw new Error(SEM_PERMISSAO)
+      const pessoa = gestao.pessoas.find((p) => p.id === i.vinculoId)
+      if (!pessoa || !pessoa.ministerioIds.includes(i.ministerioId)) throw new Error(SEM_PERMISSAO)
+      if (!gestao.eventos.some((e) => e.id === i.eventoId) || !gestao.locais.some((l) => l.id === i.localId)) throw new Error('Evento ou local inexistente')
+    }
+    const vistos = new Set(gestao.itens.map(chaveDuplicidade))
+    let criados = 0
+    let jaEscalados = 0
+    for (const i of itens) {
+      const chave = chaveDuplicidade(i)
+      if (vistos.has(chave)) {
+        jaEscalados++
+        continue
+      }
+      vistos.add(chave)
+      gestao.itens.push({ id: novoId('item'), ...i, inicio: new Date(i.inicio), fim: new Date(i.fim), entrada: 'aguardando' })
+      criados++
+    }
+    return { criados, jaEscalados }
+  },
+  async removerItensEscala(ids) {
+    const alvo = gestao.itens.filter((i) => ids.includes(i.id))
+    if (alvo.some((i) => !geroMinisterio(i.ministerioId))) throw new Error(SEM_PERMISSAO)
+    gestao.itens = gestao.itens.filter((i) => !ids.includes(i.id))
   },
 
   async listarLog() {

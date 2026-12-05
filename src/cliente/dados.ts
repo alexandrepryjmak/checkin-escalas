@@ -1,5 +1,6 @@
 import { createContext, createElement, useContext, type ReactNode } from 'react'
 import type { EntradaLog, Local, Ministerio, NovaPessoa, NovoLocal, Pessoa, ResultadoImportacao } from '../shared/gestao'
+import type { Evento, ItemEscala, NovoItemEscala, ResultadoCriacao } from '../shared/escala'
 import type { Regras } from '../shared/regras'
 import type { Vinculo } from '../shared/tipos'
 import { MODO_DEMO } from './demo'
@@ -47,6 +48,22 @@ export interface Dados {
 
   lerRegras(igrejaId: string): Promise<Regras>
   salvarRegras(igrejaId: string, regras: Regras): Promise<void>
+
+  // ---- Escalas (admin: todos os ministérios; líder: só os que lidera; o banco também decide) ----
+  /** Fuso horário da igreja (nome IANA). */
+  lerFuso(igrejaId: string): Promise<string>
+  listarEventos(igrejaId: string): Promise<Evento[]>
+  /** Administrador e líder criam. */
+  criarEvento(igrejaId: string, nome: string): Promise<Evento>
+  /** Só o administrador. */
+  renomearEvento(id: string, nome: string): Promise<void>
+  /** Só o administrador; apaga também as escalas do evento. */
+  excluirEvento(id: string): Promise<void>
+  /** Itens que ainda não terminaram em `desde` (fim >= desde), do mais cedo ao mais tarde. */
+  listarItensEscala(igrejaId: string, desde: Date): Promise<ItemEscala[]>
+  /** Cria os itens numa transação só; quem já está escalado (mesmo evento, local e início) é pulado e contado. Nunca grava entrada nem saída. */
+  criarItensEscala(igrejaId: string, itens: NovoItemEscala[]): Promise<ResultadoCriacao>
+  removerItensEscala(ids: string[]): Promise<void>
 
   listarLog(igrejaId: string): Promise<EntradaLog[]>
   /** Acrescenta uma linha ao registro de ações. Nunca recebe localização nem e-mail de terceiros. */
