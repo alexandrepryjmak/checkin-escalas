@@ -202,3 +202,17 @@ test('consulta não abre a tela de escalas', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Escalas', exact: true })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Painel' })).toBeVisible()
 })
+
+test('administrador não exclui evento que tem escala já iniciada', async ({ page }) => {
+  await abrirEscalas(page, 'lider')
+  const logo = emSaoPaulo(10)
+  const fim = emSaoPaulo(70)
+  test.skip(logo.data !== fim.data, 'Perto da meia-noite o teste usaria dia seguinte')
+  await criar(page, { evento: 'Ensaio geral', local: 'Templo principal', data: logo.data, inicio: logo.hora, fim: fim.hora, pessoas: ['Diego Rocha'] })
+  await expect(ocorrencias(page)).toHaveCount(1)
+  await trocarPerfil(page, 'admin')
+  await page.getByRole('button', { name: 'Excluir evento Ensaio geral' }).click()
+  await page.getByRole('button', { name: 'Confirmar exclusão' }).click()
+  await expect(page.getByRole('alert')).toContainText('Esta escala já começou e não pode ser alterada')
+  await expect(ocorrencias(page)).toHaveCount(1)
+})

@@ -69,15 +69,32 @@ export function somarDias(data: string, dias: number): string {
   return `${r.getUTCFullYear()}-${dois(r.getUTCMonth() + 1)}-${dois(r.getUTCDate())}`
 }
 
-/** O instante em que o relógio do fuso marca a data e a hora dadas (sem biblioteca de datas). */
+/**
+ * O instante em que o relógio do fuso marca a data e a hora dadas (sem biblioteca de datas).
+ * Hora repetida (fim do horário de verão): vale a primeira vez. Hora que não existe (início do horário
+ * de verão): vale o primeiro instante depois da lacuna.
+ */
 export function instanteNoFuso(data: string, hora: string, fuso: string): Date {
   const [a, m, d] = data.split('-').map(Number)
   const [h, min] = hora.split(':').map(Number)
   const relogio = Date.UTC(a, m - 1, d, h, min)
-  // duas passadas bastam: a primeira estima o deslocamento, a segunda o corrige se cruzou uma mudança
-  let t = relogio - deslocamento(new Date(relogio), fuso)
-  t = relogio - deslocamento(new Date(t), fuso)
-  return new Date(t)
+  const DIA = 24 * 3600_000
+  const antes = deslocamento(new Date(relogio - DIA), fuso)
+  const depois = deslocamento(new Date(relogio + DIA), fuso)
+  const candidatos = [...new Set([antes, depois])]
+    .map((o) => relogio - o)
+    .filter((t) => deslocamento(new Date(t), fuso) === relogio - t)
+    .sort((x, y) => x - y)
+  if (candidatos.length > 0) return new Date(candidatos[0])
+  // lacuna: o relógio local pulou a hora pedida; acha o primeiro instante já com o deslocamento novo
+  let baixo = relogio - Math.max(antes, depois)
+  let alto = relogio - Math.min(antes, depois)
+  while (alto - baixo > 60_000) {
+    const meio = baixo + Math.floor((alto - baixo) / 2 / 60_000) * 60_000
+    if (deslocamento(new Date(meio), fuso) === depois) alto = meio
+    else baixo = meio
+  }
+  return new Date(alto)
 }
 
 /** Repete a ocorrência por `semanas` semanas (a primeira é a própria base), no mesmo horário local. */

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { usarDados } from '../../cliente/dados'
-import { registrarAcao } from '../../cliente/log'
+import { registrarAcaoSemFalhar } from '../../cliente/log'
 import { gerarRepeticoes, MAX_SEMANAS, montarPeriodo, validarEscala, type Evento, type NovoItemEscala } from '../../shared/escala'
 import type { Local, Ministerio, Pessoa } from '../../shared/gestao'
 import { mensagemDeErro } from '../config/usarCarga'
@@ -71,7 +71,7 @@ export function FormEscala({ igrejaId, fuso, eventos, locais, ministerios, pesso
         evento = eventos.find((x) => x.nome.trim().toLowerCase() === nome.toLowerCase())
         if (!evento) {
           evento = await dados.criarEvento(igrejaId, nome)
-          await registrarAcao('Evento criado', evento.nome)
+          await registrarAcaoSemFalhar('Evento criado', evento.nome)
         }
       }
       const itens: NovoItemEscala[] = gerarRepeticoes(base, fuso, nSemanas).flatMap((p) =>
@@ -79,16 +79,17 @@ export function FormEscala({ igrejaId, fuso, eventos, locais, ministerios, pesso
       )
       const r = await dados.criarItensEscala(igrejaId, itens)
       const ministerio = ministerios.find((m) => m.id === ministerioId)?.nome ?? ''
-      await registrarAcao('Escala criada', `${evento.nome}, ${ministerio}, ${escolhidas.length} pessoa(s), ${nSemanas} semana(s)`)
-      setResultado(
-        r.jaEscalados > 0
-          ? `Escala criada com ${r.criados} item(ns). ${r.jaEscalados} já escalado(s), sem repetir.`
-          : `Escala criada com ${r.criados} item(ns).`,
-      )
+      // a escala já está gravada: mostra o resultado, zera o formulário e recarrega a lista antes do registro de ações
+      const texto = r.jaEscalados > 0
+        ? `Escala criada com ${r.criados} item(ns). ${r.jaEscalados} já escalado(s), sem repetir.`
+        : `Escala criada com ${r.criados} item(ns).`
+      setResultado(texto)
       setEscolhidas([])
       setEventoId(evento.id)
       setNovoNome('')
       onSalvo()
+      const aviso = await registrarAcaoSemFalhar('Escala criada', `${evento.nome}, ${ministerio}, ${escolhidas.length} pessoa(s), ${nSemanas} semana(s)`)
+      if (aviso) setResultado(`${texto} ${aviso}`)
     } catch (x) {
       setErros([mensagemDeErro(x)])
     } finally {

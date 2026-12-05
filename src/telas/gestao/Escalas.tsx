@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { usarDados } from '../../cliente/dados'
-import { definirContextoLog, registrarAcao } from '../../cliente/log'
+import { definirContextoLog, registrarAcaoSemFalhar } from '../../cliente/log'
 import { usarSessao } from '../../cliente/sessao'
 import { MSG_ESCALA_COMECOU, podeAlterarItem, type Evento, type ItemEscala } from '../../shared/escala'
 import { mensagemDeErro, usarCarga } from '../config/usarCarga'
@@ -51,15 +51,19 @@ function TelaEscalas({ igrejaId, admin, ministerioIdsDoLider }: { igrejaId: stri
   const podeGerir = (ministerioId: string) => admin || ministerioIdsDoLider.includes(ministerioId)
   const ministeriosGeridos = c.ministerios.filter((m) => podeGerir(m.id)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
 
-  async function executar(acao: () => Promise<void>) {
+  /** `acao` grava e devolve a descrição do registro; a lista recarrega sempre, mesmo se o registro de ações falhar. */
+  async function executar(acao: () => Promise<[string, string]>, depois?: () => void) {
     setOcupado(true)
     setErro(null)
     try {
-      await acao()
-      carga.recarregar()
+      const [descricao, alvo] = await acao()
+      depois?.()
+      const aviso = await registrarAcaoSemFalhar(descricao, alvo)
+      if (aviso) setErro(aviso)
     } catch (x) {
       setErro(mensagemDeErro(x))
     } finally {
+      carga.recarregar()
       setOcupado(false)
     }
   }
@@ -68,7 +72,7 @@ function TelaEscalas({ igrejaId, admin, ministerioIdsDoLider }: { igrejaId: stri
     if (!itens.every((i) => podeAlterarItem(i, c!.regras, new Date()))) return setErro(MSG_ESCALA_COMECOU)
     void executar(async () => {
       await dados.removerItensEscala(itens.map((i) => i.id))
-      await registrarAcao(descricao, alvo)
+      return [descricao, alvo]
     })
   }
 
@@ -77,21 +81,16 @@ function TelaEscalas({ igrejaId, admin, ministerioIdsDoLider }: { igrejaId: stri
     if (nome === '') return setErro('Informe o nome do evento.')
     void executar(async () => {
       await dados.renomearEvento(ev.id, nome)
-      await registrarAcao('Evento renomeado', `${ev.nome} para ${nome}`)
-      setEditandoEvento(null)
-    })
+      return ['Evento renomeado', `${ev.nome} para ${nome}`]
+    }, () => setEditandoEvento(null))
   }
 
   function excluir(ev: Evento) {
-    const doEvento = c!.itens.filter((i) => i.eventoId === ev.id)
-    if (!doEvento.every((i) => podeAlterarItem(i, c!.regras, new Date()))) {
-      setExcluindoEvento(null)
-      return setErro(MSG_ESCALA_COMECOU)
-    }
+    // quem decide é o banco: ele olha também os itens passados que esta tela nunca carregou
+    setExcluindoEvento(null)
     void executar(async () => {
       await dados.excluirEvento(ev.id)
-      await registrarAcao('Evento excluído', ev.nome)
-      setExcluindoEvento(null)
+      return ['Evento excluído', ev.nome]
     })
   }
 

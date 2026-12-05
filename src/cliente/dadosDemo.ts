@@ -1,5 +1,5 @@
 import { EmailJaCadastrado, MinisterioJaExiste, type ResultadoImportacao, type EntradaLog, type Local, type Ministerio, type NovaPessoa, type NovoLocal, type Pessoa } from '../shared/gestao'
-import { chaveDuplicidade, type Evento, type ItemEscala, type ResultadoCriacao } from '../shared/escala'
+import { chaveDuplicidade, MSG_ESCALA_COMECOU, podeAlterarItem, type Evento, type ItemEscala, type ResultadoCriacao } from '../shared/escala'
 import { chaveMinisterio, MENSAGEM_ULTIMO_ADMIN, normalizarEmail, verificarUltimoAdmin } from '../shared/pessoas'
 import { REGRAS_PADRAO, type Regras } from '../shared/regras'
 import type { Perfil, Vinculo } from '../shared/tipos'
@@ -245,6 +245,8 @@ export const dadosDemo: Dados = {
   },
   async excluirEvento(id) {
     if (perfilAtual !== 'admin') throw new Error(SEM_PERMISSAO)
+    // como o gatilho do banco: item que já começou ou já passou (carregado ou não) impede
+    if (gestao.itens.some((i) => i.eventoId === id && !podeAlterarItem(i, gestao.regras, new Date()))) throw new Error(MSG_ESCALA_COMECOU)
     gestao.eventos = gestao.eventos.filter((e) => e.id !== id)
     gestao.itens = gestao.itens.filter((i) => i.eventoId !== id)
   },
@@ -280,6 +282,7 @@ export const dadosDemo: Dados = {
   async removerItensEscala(ids) {
     const alvo = gestao.itens.filter((i) => ids.includes(i.id))
     if (alvo.some((i) => !geroMinisterio(i.ministerioId))) throw new Error(SEM_PERMISSAO)
+    if (alvo.some((i) => !podeAlterarItem(i, gestao.regras, new Date()))) throw new Error(MSG_ESCALA_COMECOU)
     gestao.itens = gestao.itens.filter((i) => !ids.includes(i.id))
   },
 

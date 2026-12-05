@@ -16,3 +16,16 @@ export async function registrarAcao(acao: string, alvo: string): Promise<void> {
   if (!contexto) throw new Error('Registro de ações sem igreja ativa')
   await contexto.dados.registrarAcao(contexto.igrejaId, acao, alvo)
 }
+
+/**
+ * Depois de uma gravação que já deu certo: tenta registrar a ação e, se o registro falhar, devolve um aviso
+ * em vez de lançar, para a tela não parecer que a gravação falhou.
+ */
+export async function registrarAcaoSemFalhar(acao: string, alvo: string): Promise<string | null> {
+  try {
+    await registrarAcao(acao, alvo)
+    return null
+  } catch {
+    return 'A alteração foi salva, mas não foi possível registrá-la no registro de ações.'
+  }
+}

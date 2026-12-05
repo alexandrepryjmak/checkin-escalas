@@ -1,7 +1,7 @@
 -- Escalas: itens únicos por pessoa, evento, local e início; líder só no próprio ministério; evento só o admin altera.
 -- Igreja A = a0...01, Igreja B = a0...02. Todos os nomes são inventados.
 begin;
-select plan(14);
+select plan(28);
 
 insert into auth.users (id, email) values
   ('10000000-0000-0000-0000-000000000001', 'ana.admin@exemplo.com'),
@@ -94,6 +94,52 @@ select lives_ok($$insert into checkin.itens_escala (igreja_id, evento_id, minist
   'admin escala em qualquer ministério');
 update checkin.eventos set nome = 'Culto de domingo, 18h' where id = '50000000-0000-0000-0000-000000000001';
 select is((select nome from checkin.eventos where id = '50000000-0000-0000-0000-000000000001'), 'Culto de domingo, 18h', 'admin renomeia evento');
+
+-- ===== Escala iniciada não muda pelo cliente =====
+reset role;
+insert into checkin.eventos (id, igreja_id, nome) values
+  ('50000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000001', 'Evento só futuro'),
+  ('50000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000001', 'Evento com histórico');
+insert into checkin.itens_escala (id, igreja_id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim, entrada) values
+  -- presente, já passou
+  ('60000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000001',
+   '20000000-0000-0000-0000-000000000004', '40000000-0000-0000-0000-000000000001', now() - interval '2 days', now() - interval '2 days' + interval '2 hours', 'presente'),
+  -- aguardando, mas a janela (30 min antes) já abriu
+  ('60000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000001',
+   '20000000-0000-0000-0000-000000000004', '40000000-0000-0000-0000-000000000002', now() + interval '10 minutes', now() + interval '2 hours', 'aguardando'),
+  -- aguardando e a janela só abre daqui a 3 horas
+  ('60000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000001',
+   '20000000-0000-0000-0000-000000000004', '40000000-0000-0000-0000-000000000001', now() + interval '3 hours', now() + interval '5 hours', 'aguardando'),
+  ('60000000-0000-0000-0000-000000000004', 'a0000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000001',
+   '20000000-0000-0000-0000-000000000004', '40000000-0000-0000-0000-000000000002', now() + interval '3 hours', now() + interval '5 hours', 'aguardando');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","email":"ana.admin@exemplo.com","role":"authenticated"}', true);
+select throws_ok($$delete from checkin.itens_escala where id = '60000000-0000-0000-0000-000000000001'$$, '42501', 'Esta escala já começou e não pode ser alterada', 'admin não apaga item com presença');
+select throws_ok($$delete from checkin.itens_escala where id = '60000000-0000-0000-0000-000000000002'$$, '42501', 'Esta escala já começou e não pode ser alterada', 'admin não apaga item cuja janela abriu');
+select throws_ok($$update checkin.itens_escala set inicio = inicio + interval '1 hour' where id = '60000000-0000-0000-0000-000000000002'$$, '42501', null, 'não muda o início de item iniciado');
+select throws_ok($$update checkin.itens_escala set fim = fim + interval '1 hour' where id = '60000000-0000-0000-0000-000000000002'$$, '42501', null, 'não muda o fim de item iniciado');
+select throws_ok($$update checkin.itens_escala set vinculo_id = '20000000-0000-0000-0000-000000000005' where id = '60000000-0000-0000-0000-000000000002'$$, '42501', null, 'não troca a pessoa de item iniciado');
+select throws_ok($$update checkin.itens_escala set local_id = '40000000-0000-0000-0000-000000000001' where id = '60000000-0000-0000-0000-000000000002'$$, '42501', null, 'não troca o local de item iniciado');
+select throws_ok($$delete from checkin.eventos where id = '50000000-0000-0000-0000-000000000003'$$, '42501', 'Esta escala já começou e não pode ser alterada', 'admin não apaga evento com item iniciado ou passado');
+select is((select count(*)::int from checkin.itens_escala where id in ('60000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000002')), 2, 'os itens iniciados continuam lá');
+
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000002","email":"bruno.lider@exemplo.com","role":"authenticated"}', true);
+select throws_ok($$delete from checkin.itens_escala where id = '60000000-0000-0000-0000-000000000001'$$, '42501', null, 'líder não apaga item com presença');
+select throws_ok($$delete from checkin.itens_escala where id = '60000000-0000-0000-0000-000000000002'$$, '42501', null, 'líder não apaga item cuja janela abriu');
+
+-- antes da janela: editar e apagar continuam permitidos
+select lives_ok($$update checkin.itens_escala set fim = fim + interval '1 hour' where id = '60000000-0000-0000-0000-000000000003'$$, 'líder edita item aguardando antes da janela');
+select lives_ok($$delete from checkin.itens_escala where id = '60000000-0000-0000-0000-000000000003'$$, 'líder apaga item aguardando antes da janela');
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","email":"ana.admin@exemplo.com","role":"authenticated"}', true);
+delete from checkin.eventos where id = '50000000-0000-0000-0000-000000000002';
+select is((select count(*)::int from checkin.eventos where id = '50000000-0000-0000-0000-000000000002'), 0, 'admin apaga evento cujos itens são todos futuros e aguardando');
+
+-- a service_role (rotina de retenção) continua podendo apagar item antigo e iniciado
+reset role;
+set local role service_role;
+delete from checkin.itens_escala where id = '60000000-0000-0000-0000-000000000001';
+select is((select count(*)::int from checkin.itens_escala where id = '60000000-0000-0000-0000-000000000001'), 0, 'service_role apaga item antigo com presença');
 
 select * from finish();
 rollback;

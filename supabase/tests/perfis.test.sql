@@ -140,7 +140,9 @@ select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-0000000
 select is((select lat from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000001'), -26.25::double precision, 'admin recebe lat preenchido com a regra padrão');
 select is((select count(*)::int from checkin.log_acoes), 1, 'admin lê log_acoes da igreja');
 select lives_ok($$insert into checkin.locais (igreja_id, nome, lat, lng, raio_m) values ('a0000000-0000-0000-0000-000000000001', 'Salão', -26.0, -48.0, 80)$$, 'admin cria local');
-select lives_ok($$update checkin.itens_escala set fim = fim + interval '30 minutes' where id = '60000000-0000-0000-0000-000000000002'$$, 'admin altera horário de item');
+insert into checkin.itens_escala (igreja_id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim)
+  values ('a0000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000005', '40000000-0000-0000-0000-000000000001', now() + interval '3 days', now() + interval '3 days 2 hours');
+select lives_ok($$update checkin.itens_escala set fim = fim + interval '30 minutes' where inicio > now() + interval '2 days'$$, 'admin altera horário de item que ainda não começou');
 select lives_ok($$update checkin.regras_igreja set tolerancia_min = 20 where igreja_id = 'a0000000-0000-0000-0000-000000000001'$$, 'admin altera regras');
 select lives_ok($$update checkin.igrejas set nome = 'Igreja A Renovada' where id = 'a0000000-0000-0000-0000-000000000001'$$, 'admin altera nome da igreja');
 select throws_ok($$update checkin.igrejas set ativa = false where id = 'a0000000-0000-0000-0000-000000000001'$$, '42501', null, 'admin não suspende a própria igreja');

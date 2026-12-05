@@ -1,5 +1,5 @@
 import { EmailJaCadastrado, MinisterioJaExiste, type EntradaLog, type Local, type Ministerio, type NovaPessoa, type Pessoa } from '../shared/gestao'
-import type { Evento, ItemEscala } from '../shared/escala'
+import { MSG_ESCALA_COMECOU, type Evento, type ItemEscala } from '../shared/escala'
 import { MENSAGEM_ULTIMO_ADMIN, normalizarEmail } from '../shared/pessoas'
 import { REGRAS_PADRAO, type Regras } from '../shared/regras'
 import type { Perfil, Vinculo } from '../shared/tipos'
@@ -18,6 +18,11 @@ type Falha = { message: string; code?: string } | null
 /** 23505 = violação de unicidade (e-mail repetido na igreja). */
 function conferirEmail(erro: Falha): void {
   if (erro?.code === '23505') throw new EmailJaCadastrado()
+}
+
+/** O banco recusa mexer em escala iniciada com 42501 e esta mensagem; a tela mostra a mensagem limpa. */
+function conferirEscalaIniciada(erro: Falha): void {
+  if (erro && erro.message.includes(MSG_ESCALA_COMECOU)) throw new Error(MSG_ESCALA_COMECOU)
 }
 
 function conferirMinisterio(erro: Falha): void {
@@ -276,6 +281,7 @@ export const dadosSupabase: Dados = {
 
   async excluirEvento(id) {
     const { error } = await obterCliente().from('eventos').delete().eq('id', id)
+    conferirEscalaIniciada(error)
     falhou('eventos', error)
   },
 
@@ -316,6 +322,7 @@ export const dadosSupabase: Dados = {
   async removerItensEscala(ids) {
     if (ids.length === 0) return
     const { error } = await obterCliente().from('itens_escala').delete().in('id', ids)
+    conferirEscalaIniciada(error)
     falhou('itens_escala', error)
   },
 

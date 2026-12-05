@@ -123,3 +123,20 @@ describe('dadosDemo, escalas', () => {
     await expect(dadosDemo.excluirEvento(ev.id)).rejects.toThrow()
   })
 })
+
+describe('dadosDemo, escala iniciada', () => {
+  const futuro = (h: number) => new Date(Date.now() + h * 3600_000)
+
+  it('remover item cuja janela abriu e excluir evento com item iniciado são recusados; antes da janela é permitido', async () => {
+    const ev = await dadosDemo.criarEvento(IGREJA_DEMO.id, 'Culto')
+    const mk = (h: number, local: string) => ({ eventoId: ev.id, localId: local, ministerioId: 'ministerio-louvor', vinculoId: 'vinculo-demo-diego', inicio: futuro(h), fim: futuro(h + 2) })
+    await dadosDemo.criarItensEscala(IGREJA_DEMO.id, [mk(0.1, 'local-templo'), mk(5, 'local-ensaio')])
+    const itens = await dadosDemo.listarItensEscala(IGREJA_DEMO.id, new Date())
+    const aberto = itens.find((i) => i.localId === 'local-templo')!
+    const longe = itens.find((i) => i.localId === 'local-ensaio')!
+    await expect(dadosDemo.removerItensEscala([aberto.id])).rejects.toThrow('Esta escala já começou e não pode ser alterada')
+    await expect(dadosDemo.excluirEvento(ev.id)).rejects.toThrow('Esta escala já começou e não pode ser alterada')
+    await dadosDemo.removerItensEscala([longe.id])
+    expect(await dadosDemo.listarItensEscala(IGREJA_DEMO.id, new Date())).toHaveLength(1)
+  })
+})

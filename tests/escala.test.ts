@@ -20,6 +20,17 @@ describe('instanteNoFuso', () => {
   })
 })
 
+describe('instanteNoFuso, mudança de horário', () => {
+  it('hora que não existe (lacuna) vira o primeiro instante depois dela', () => {
+    expect(instanteNoFuso('2026-03-08', '02:30', NY).toISOString()).toBe('2026-03-08T07:00:00.000Z')
+    expect(instanteNoFuso('2026-03-08', '03:00', NY).toISOString()).toBe('2026-03-08T07:00:00.000Z')
+  })
+  it('hora repetida vale a primeira ocorrência', () => {
+    expect(instanteNoFuso('2026-11-01', '01:30', NY).toISOString()).toBe('2026-11-01T05:30:00.000Z')
+    expect(instanteNoFuso('2026-11-01', '02:30', NY).toISOString()).toBe('2026-11-01T07:30:00.000Z')
+  })
+})
+
 describe('gerarRepeticoes', () => {
   const base = { inicio: instanteNoFuso('2026-12-06', '19:00', SP), fim: instanteNoFuso('2026-12-06', '21:00', SP) }
 
