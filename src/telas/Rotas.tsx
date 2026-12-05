@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { CAMINHO_CONFIGURACOES, CAMINHO_ESCALAS, CAMINHO_MINHAS_ESCALAS, CAMINHO_PAINEL, CAMINHO_RELATORIO, type ItemMenu } from './menus'
+import { CAMINHO_CONFIGURACOES, CAMINHO_ESCALAS, CAMINHO_IGREJAS, CAMINHO_NUMEROS, CAMINHO_MINHAS_ESCALAS, CAMINHO_PAINEL, CAMINHO_RELATORIO, type ItemMenu } from './menus'
 import { Pagina } from './componentes/Pagina'
 import { Historico } from './voluntario/Historico'
 import { Inicio } from './voluntario/Inicio'
@@ -11,6 +11,8 @@ import { Perfil } from './voluntario/Perfil'
 const Escalas = lazy(() => import('./gestao/Escalas').then((m) => ({ default: m.Escalas })))
 const PainelEvento = lazy(() => import('./gestao/PainelEvento').then((m) => ({ default: m.PainelEvento })))
 const Relatorio = lazy(() => import('./gestao/Relatorio').then((m) => ({ default: m.Relatorio })))
+const Igrejas = lazy(() => import('./dono/Igrejas').then((m) => ({ default: m.Igrejas })))
+const Numeros = lazy(() => import('./dono/Numeros').then((m) => ({ default: m.Numeros })))
 const Configuracoes = lazy(() => import('./config/Configuracoes').then((m) => ({ default: m.Configuracoes })))
 
 function elemento(item: ItemMenu) {
@@ -42,6 +44,20 @@ function elemento(item: ItemMenu) {
     return (
       <Suspense fallback={<p>Carregando.</p>}>
         <Configuracoes />
+      </Suspense>
+    )
+  }
+  if (item.caminho === CAMINHO_IGREJAS) {
+    return (
+      <Suspense fallback={<p>Carregando.</p>}>
+        <Igrejas />
+      </Suspense>
+    )
+  }
+  if (item.caminho === CAMINHO_NUMEROS) {
+    return (
+      <Suspense fallback={<p>Carregando.</p>}>
+        <Numeros />
       </Suspense>
     )
   }

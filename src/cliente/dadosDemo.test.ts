@@ -323,3 +323,64 @@ describe('dadosDemo, líder escalado como voluntário em outro ministério', () 
     expect((await dadosDemo.listarMinhasEscalas(IGREJA_DEMO.id, 'vinculo-demo-bruno', new Date(0))).itens).toHaveLength(1)
   })
 })
+
+describe('dadosDemo, dono da plataforma', () => {
+  const nova = { nome: 'Igreja Exemplo', cidade: 'Cidade Exemplo', fuso: 'America/Manaus', emailAdmin: 'admin@igrejaexemplo.com' }
+
+  it('lista a igreja da demonstração e as criadas, e só o dono usa', async () => {
+    definirPerfilDemo('dono')
+    expect((await dadosDemo.listarIgrejas()).map((i) => i.nome)).toEqual(['Transforme'])
+    const id = await dadosDemo.criarIgreja(nova)
+    const lista = await dadosDemo.listarIgrejas()
+    expect(lista.map((i) => i.nome)).toEqual(['Igreja Exemplo', 'Transforme'])
+    expect(lista.find((i) => i.id === id)).toEqual({ id, nome: 'Igreja Exemplo', cidade: 'Cidade Exemplo', fuso: 'America/Manaus', ativa: true })
+    for (const p of ['admin', 'lider', 'consulta', 'voluntario'] as const) {
+      definirPerfilDemo(p)
+      await expect(dadosDemo.listarIgrejas()).rejects.toThrow('Sem permissão')
+      await expect(dadosDemo.criarIgreja(nova)).rejects.toThrow('Sem permissão')
+      await expect(dadosDemo.lerNumerosGerais()).rejects.toThrow('Sem permissão')
+    }
+  })
+
+  it('recusa nome em branco, fuso inválido e e-mail malformado, sem criar nada', async () => {
+    definirPerfilDemo('dono')
+    await expect(dadosDemo.criarIgreja({ ...nova, nome: ' ' })).rejects.toThrow('Informe o nome da igreja')
+    await expect(dadosDemo.criarIgreja({ ...nova, fuso: 'Marte/Olimpo' })).rejects.toThrow('Fuso horário inválido')
+    await expect(dadosDemo.criarIgreja({ ...nova, emailAdmin: 'sem-arroba' })).rejects.toThrow('Informe um e-mail válido para o administrador')
+    expect(await dadosDemo.listarIgrejas()).toHaveLength(1)
+  })
+
+  it('números: só contagens, a igreja nova aparece com zeros', async () => {
+    definirPerfilDemo('dono')
+    const id = await dadosDemo.criarIgreja(nova)
+    const numeros = await dadosDemo.lerNumerosGerais()
+    expect(numeros.find((n) => n.igrejaId === id)).toEqual({ igrejaId: id, igreja: 'Igreja Exemplo', cidade: 'Cidade Exemplo', ativa: true, pessoas: 1, escalas30d: 0, checkins30d: 0 })
+    for (const n of numeros) expect(Object.keys(n).sort()).toEqual(['ativa', 'checkins30d', 'cidade', 'escalas30d', 'igreja', 'igrejaId', 'pessoas'])
+  })
+
+  it('convidar administrador soma uma pessoa só quando o e-mail é novo', async () => {
+    definirPerfilDemo('dono')
+    const id = await dadosDemo.criarIgreja(nova)
+    const pessoas = async () => (await dadosDemo.lerNumerosGerais()).find((n) => n.igrejaId === id)?.pessoas
+    await dadosDemo.convidarAdmin(id, ' Outro@IgrejaExemplo.com ')
+    expect(await pessoas()).toBe(2)
+    await dadosDemo.convidarAdmin(id, 'outro@igrejaexemplo.com')
+    expect(await pessoas()).toBe(2)
+    await expect(dadosDemo.convidarAdmin(id, 'sem-arroba')).rejects.toThrow('Informe um e-mail válido para o administrador')
+    await expect(dadosDemo.convidarAdmin('nao-existe', 'a@exemplo.com')).rejects.toThrow('Igreja não encontrada')
+  })
+
+  it('desativar e reativar; a igreja inativa deixa de dar acesso às pessoas', async () => {
+    definirPerfilDemo('dono')
+    await dadosDemo.definirIgrejaAtiva(IGREJA_DEMO.id, false)
+    expect((await dadosDemo.listarIgrejas()).find((i) => i.id === IGREJA_DEMO.id)?.ativa).toBe(false)
+    definirPerfilDemo('admin')
+    expect(await dadosDemo.carregarSessao()).toEqual({ vinculos: [], dono: false })
+    definirPerfilDemo('dono')
+    await dadosDemo.definirIgrejaAtiva(IGREJA_DEMO.id, true)
+    definirPerfilDemo('admin')
+    expect((await dadosDemo.carregarSessao()).vinculos).toHaveLength(1)
+    definirPerfilDemo('dono')
+    await expect(dadosDemo.definirIgrejaAtiva('nao-existe', false)).rejects.toThrow('Igreja não encontrada')
+  })
+})

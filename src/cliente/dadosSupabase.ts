@@ -7,6 +7,7 @@ import { CAMINHO_FUNCAO_CHECKIN, ErroCheckin, type CodigoErroCheckin, type Corpo
 import type { MinhaEscala } from '../shared/minhasEscalas'
 import type { ItemPresenca } from '../shared/painel'
 import { aceiteValido, VERSAO_TERMO } from '../shared/termo'
+import type { IgrejaPlataforma, NovaIgreja, NumerosIgreja } from '../shared/plataforma'
 import type { Dados } from './dados'
 import { ESQUEMA, obterCliente } from './supabase'
 
@@ -57,6 +58,14 @@ async function salvarPessoaRpc(igrejaId: string, id: string | null, pessoa: Nova
   if (error?.code === '23514') throw new Error(MENSAGEM_ULTIMO_ADMIN)
   falhou('salvar_pessoa', error)
   return data as string
+}
+
+/** Funções do dono: 22023 traz a mensagem clara do banco; 42501 é quem não é dono. */
+function falhouDono(contexto: string, erro: Falha): void {
+  if (!erro) return
+  if (erro.code === '42501') throw new Error('Sem permissão para esta ação')
+  if (erro.code === '22023') throw new Error(erro.message)
+  falhou(contexto, erro)
 }
 
 type LinhaMeuItem = { id: string; evento_id: string; local_id: string; inicio: string; fim: string; entrada: SituacaoEntrada; saida: SituacaoSaida }
@@ -559,6 +568,45 @@ export const dadosSupabase: Dados = {
       quem: (l.usuario_id && nomes.get(l.usuario_id)) || 'Pessoa removida',
       acao: l.acao,
       alvo: l.alvo ?? '',
+    }))
+  },
+
+  async listarIgrejas() {
+    // a política de leitura de igrejas deixa o dono ler todas; nada de pessoas aqui
+    const { data, error } = await obterCliente().from('igrejas').select('id, nome, cidade, fuso, ativa').order('nome')
+    falhou('igrejas', error)
+    return ((data ?? []) as { id: string; nome: string; cidade: string | null; fuso: string; ativa: boolean }[]).map<IgrejaPlataforma>((i) => ({
+      id: i.id, nome: i.nome, cidade: i.cidade ?? '', fuso: i.fuso, ativa: i.ativa,
+    }))
+  },
+
+  async criarIgreja(nova: NovaIgreja) {
+    const { data, error } = await obterCliente().rpc('criar_igreja', {
+      p_nome: nova.nome.trim(),
+      p_cidade: nova.cidade.trim(),
+      p_fuso: nova.fuso.trim(),
+      p_email_admin: normalizarEmail(nova.emailAdmin),
+    })
+    falhouDono('criar_igreja', error)
+    return data as string
+  },
+
+  async convidarAdmin(igrejaId, email) {
+    const { error } = await obterCliente().rpc('convidar_admin', { p_igreja: igrejaId, p_email: normalizarEmail(email) })
+    falhouDono('convidar_admin', error)
+  },
+
+  async definirIgrejaAtiva(igrejaId, ativa) {
+    const { error } = await obterCliente().rpc('definir_igreja_ativa', { p_igreja: igrejaId, p_ativa: ativa })
+    falhouDono('definir_igreja_ativa', error)
+  },
+
+  async lerNumerosGerais() {
+    const { data, error } = await obterCliente().rpc('numeros_gerais')
+    falhouDono('numeros_gerais', error)
+    return ((data ?? []) as { igreja_id: string; igreja: string; cidade: string | null; ativa: boolean; pessoas: number; escalas_30d: number; checkins_30d: number }[]).map<NumerosIgreja>((n) => ({
+      igrejaId: n.igreja_id, igreja: n.igreja, cidade: n.cidade ?? '', ativa: n.ativa,
+      pessoas: n.pessoas, escalas30d: n.escalas_30d, checkins30d: n.checkins_30d,
     }))
   },
 
