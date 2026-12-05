@@ -42,7 +42,7 @@ export function Guarda({ igrejaId }: { igrejaId: string }) {
     <>
       <h3>Guarda de dados</h3>
       <p>
-        Os registros de check-in mais antigos que o período escolhido são apagados automaticamente todos os dias.
+        Os registros de check-in mais antigos que o período escolhido são apagados automaticamente, uma vez por dia.
         Depois de apagados, não há como recuperar. Escolha de 1 a 60 meses.
       </p>
       <form className="cartao formulario" onSubmit={(e) => { e.preventDefault(); if (erros.length === 0) void salvar() }} noValidate>
