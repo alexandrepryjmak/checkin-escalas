@@ -1,7 +1,7 @@
 -- Gestão de pessoas e ministérios: salvar_pessoa, importar_pessoas, último admin, nome de ministério único.
 -- Igreja A = a0...01, Igreja B = a0...02. Todos os nomes são inventados.
 begin;
-select plan(27);
+select plan(32);
 
 insert into auth.users (id, email) values
   ('10000000-0000-0000-0000-000000000001', 'ana.admin@exemplo.com'),
@@ -81,6 +81,27 @@ select throws_ok($$update checkin.vinculos set perfil = 'lider' where id = '2000
 select lives_ok($$select checkin.salvar_pessoa('a0000000-0000-0000-0000-000000000001', null, 'Marta Dias', 'marta@exemplo.com', 'admin', true, '{}')$$, 'um segundo admin ativo é criado');
 select lives_ok($$update checkin.vinculos set ativo = false where id = '20000000-0000-0000-0000-000000000001'$$,
   'com outro admin ativo, o primeiro pode ser desativado');
+
+-- ===== Ninguém apaga pessoa pelo cliente =====
+-- (nesta altura Ana está inativa e Marta é a única admin ativa; quem escreve é Marta, sem usuário: usa-se a Gabriela na igreja B e o gatilho em Ana abaixo)
+reset role;
+update checkin.vinculos set ativo = true where id = '20000000-0000-0000-0000-000000000001';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","email":"ana.admin@exemplo.com","role":"authenticated"}', true);
+select throws_ok($$delete from checkin.vinculos where id = '20000000-0000-0000-0000-000000000004'$$, '42501', null, 'admin não tem privilégio para apagar pessoa da própria igreja');
+select throws_ok($$delete from checkin.vinculos where id = '20000000-0000-0000-0000-000000000001'$$, '42501', null, 'admin não apaga a si mesmo');
+reset role;
+select is((select count(*)::int from checkin.vinculos where id in ('20000000-0000-0000-0000-000000000004', '20000000-0000-0000-0000-000000000001')), 2, 'as linhas continuam existindo');
+select is((select has_table_privilege('authenticated', 'checkin.vinculos', 'DELETE')), false, 'authenticated não tem DELETE em vinculos');
+
+-- segunda cerca: mesmo que um dia concedam DELETE e política, o gatilho barra apagar o único admin ativo
+reset role;
+update checkin.vinculos set ativo = false where email = 'marta@exemplo.com';
+grant delete on checkin.vinculos to authenticated;
+create policy teste_apagar on checkin.vinculos for delete to authenticated using (true);
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","email":"ana.admin@exemplo.com","role":"authenticated"}', true);
+select throws_ok($$delete from checkin.vinculos where id = '20000000-0000-0000-0000-000000000001'$$, '23514', null, 'gatilho barra apagar o único admin ativo');
 
 -- ===== Líder e voluntário não gravam =====
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000002","email":"bruno.lider@exemplo.com","role":"authenticated"}', true);

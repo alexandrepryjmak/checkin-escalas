@@ -137,7 +137,6 @@ grant update (nome, cidade, fuso) on checkin.igrejas to authenticated;   -- ativ
 grant select on checkin.vinculos to authenticated;
 grant insert (igreja_id, nome, email, perfil, ativo) on checkin.vinculos to authenticated;
 grant update (nome, email, perfil, ativo) on checkin.vinculos to authenticated;  -- usuario_id só por vincular_pessoa
-grant delete on checkin.vinculos to authenticated;
 
 grant select, insert, update, delete on checkin.ministerios, checkin.vinculo_ministerios,
   checkin.locais, checkin.eventos to authenticated;
@@ -193,8 +192,7 @@ create policy vinculos_admin_incluir on checkin.vinculos for insert to authentic
   with check (checkin.meu_perfil(igreja_id) = 'admin');
 create policy vinculos_admin_alterar on checkin.vinculos for update to authenticated
   using (checkin.meu_perfil(igreja_id) = 'admin') with check (checkin.meu_perfil(igreja_id) = 'admin');
-create policy vinculos_admin_apagar on checkin.vinculos for delete to authenticated
-  using (checkin.meu_perfil(igreja_id) = 'admin');
+-- vinculos: ninguém apaga pelo cliente; pessoa só é desativada (ativo = false), para manter o histórico
 
 -- ministerios
 create policy ministerios_ler on checkin.ministerios for select to authenticated

@@ -11,19 +11,26 @@ create function checkin.proteger_ultimo_admin() returns trigger
 language plpgsql set search_path = checkin, pg_temp as $$
 begin
   if old.perfil = 'admin' and old.ativo
-     and (new.perfil <> 'admin' or not new.ativo)
-     and current_user in ('authenticated', 'anon')
-     and not exists (
-       select 1 from checkin.vinculos o
-        where o.igreja_id = old.igreja_id and o.id <> old.id and o.perfil = 'admin' and o.ativo) then
-    raise exception 'A igreja precisa de pelo menos uma pessoa administradora ativa'
-      using errcode = '23514';
+     and (tg_op = 'DELETE' or new.perfil <> 'admin' or not new.ativo)
+     and current_user in ('authenticated', 'anon') then
+    -- trava os outros admins ativos: dois admins que se desativam ao mesmo tempo não passam os dois
+    perform 1 from checkin.vinculos o
+      where o.igreja_id = old.igreja_id and o.id <> old.id and o.perfil = 'admin' and o.ativo
+      for update;
+    if not found then
+      raise exception 'A igreja precisa de pelo menos uma pessoa administradora ativa'
+        using errcode = '23514';
+    end if;
   end if;
-  return new;
+  return case when tg_op = 'DELETE' then old else new end;
 end $$;
 
-create trigger vinculos_proteger_ultimo_admin before update of perfil, ativo on checkin.vinculos
+create trigger vinculos_proteger_ultimo_admin before update of perfil, ativo or delete on checkin.vinculos
   for each row execute function checkin.proteger_ultimo_admin();
+
+-- Cliente nunca apaga pessoa: só desativa. (0002 já não concede delete nem cria a política; repetido por segurança.)
+revoke delete on checkin.vinculos from authenticated;
+drop policy if exists vinculos_admin_apagar on checkin.vinculos;
 
 -- ---------- Salvar uma pessoa com os ministérios ----------
 -- p_vinculo nulo cria; senão atualiza. Os ministérios da pessoa passam a ser exatamente p_ministerios.
