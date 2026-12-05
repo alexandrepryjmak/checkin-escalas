@@ -1,7 +1,8 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { CAMINHO_CONFIGURACOES, CAMINHO_ESCALAS, CAMINHO_MINHAS_ESCALAS, type ItemMenu } from './menus'
 import { Pagina } from './componentes/Pagina'
+import { Historico } from './voluntario/Historico'
 import { Inicio } from './voluntario/Inicio'
 import { Perfil } from './voluntario/Perfil'
 
@@ -12,6 +13,7 @@ const Configuracoes = lazy(() => import('./config/Configuracoes').then((m) => ({
 function elemento(item: ItemMenu) {
   if (item.caminho === '/' || item.caminho === CAMINHO_MINHAS_ESCALAS) return <Inicio />
   if (item.caminho === '/perfil') return <Perfil />
+  if (item.caminho === '/historico') return <Historico />
   if (item.caminho === CAMINHO_ESCALAS) {
     return (
       <Suspense fallback={<p>Carregando.</p>}>
@@ -29,15 +31,23 @@ function elemento(item: ItemMenu) {
   return <Pagina titulo={item.rotulo} />
 }
 
+/** O link do aviso abre "/?item=...&acao=..."; quem tem perfil de gestão chega em Minhas escalas com a mesma busca. */
+function ParaMinhasEscalas() {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: CAMINHO_MINHAS_ESCALAS, search }} replace />
+}
+
 export function Rotas({ menu }: { menu: ItemMenu[] }) {
   const caminhos = new Set(menu.map((i) => i.caminho))
   const pessoal = caminhos.has(CAMINHO_MINHAS_ESCALAS)
+  const itemNaBusca = new URLSearchParams(useLocation().search).has('item')
   return (
     <Routes>
+      {pessoal && !caminhos.has('/') && itemNaBusca && <Route path="/" element={<ParaMinhasEscalas />} />}
       {menu.map((item) => (
         <Route key={item.caminho} path={item.caminho === CAMINHO_CONFIGURACOES ? `${item.caminho}/*` : item.caminho} element={elemento(item)} />
       ))}
-      {pessoal && <Route path="/historico" element={<Pagina titulo="Histórico" />} />}
+      {pessoal && <Route path="/historico" element={<Historico />} />}
       {pessoal && <Route path="/perfil" element={<Perfil />} />}
       <Route path="*" element={<Navigate to={menu[0].caminho} replace />} />
     </Routes>

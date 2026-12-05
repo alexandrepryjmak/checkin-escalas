@@ -118,3 +118,14 @@ tr.inativa td { color: var(--cor-texto-suave); }
 .botao-perigo { background: var(--cor-erro); border-color: var(--cor-erro); color: #fff; }
 .ok { color: #1c6b34; }
 .previa { border-top: 1px solid var(--cor-borda); margin-top: 12px; }
+
+/* ---- Check-in do voluntário ---- */
+.lista-escalas { list-style: none; padding: 0; margin: 0; }
+.minha-escala p { margin: 4px 0; }
+.minha-escala-evento { font-size: 1.1rem; }
+.minha-escala-estado { margin: 8px 0; }
+.botao-checkin { width: 100%; min-height: 56px; font-size: 1.15rem; margin-top: 8px; }
+.botao-checkout { width: 100%; min-height: var(--altura-toque); margin-top: 8px; }
+[data-destaque='true'] { outline: 4px solid var(--cor-aviso, #b36b00); outline-offset: 3px; }
+.aviso-localizacao { background: var(--cor-aviso-fundo); color: var(--cor-texto); border-radius: var(--raio); padding: 8px 12px; margin-top: 8px; }
+.aviso-localizacao p { margin: 6px 0; }

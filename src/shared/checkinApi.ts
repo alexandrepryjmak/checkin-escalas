@@ -26,3 +26,11 @@ export type RespostaSaida = { situacao: SituacaoToqueSaida }
 
 /** Maior precisão (em metros) aceita na leitura; acima disso é guardado este valor. */
 export const PRECISAO_MAXIMA_GUARDADA_M = 100_000
+
+/** Falha de check-in vista pelo cliente: o código da função, ou falha de rede ou do servidor. */
+export class ErroCheckin extends Error {
+  constructor(public readonly codigo: CodigoErroCheckin | 'falha_rede' | 'falha_interna') {
+    super(codigo)
+    this.name = 'ErroCheckin'
+  }
+}

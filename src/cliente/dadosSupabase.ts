@@ -2,7 +2,9 @@ import { EmailJaCadastrado, MinisterioJaExiste, type EntradaLog, type Local, typ
 import { MSG_ESCALA_COMECOU, type Evento, type ItemEscala } from '../shared/escala'
 import { MENSAGEM_ULTIMO_ADMIN, normalizarEmail } from '../shared/pessoas'
 import { REGRAS_PADRAO, type Regras } from '../shared/regras'
-import type { Perfil, Vinculo } from '../shared/tipos'
+import type { Perfil, SituacaoEntrada, SituacaoSaida, Vinculo } from '../shared/tipos'
+import { CAMINHO_FUNCAO_CHECKIN, ErroCheckin, type CodigoErroCheckin, type CorpoCheckin, type RespostaEntrada, type RespostaSaida } from '../shared/checkinApi'
+import type { MinhaEscala } from '../shared/minhasEscalas'
 import { aceiteValido, VERSAO_TERMO } from '../shared/termo'
 import type { Dados } from './dados'
 import { obterCliente } from './supabase'
@@ -54,6 +56,61 @@ async function salvarPessoaRpc(igrejaId: string, id: string | null, pessoa: Nova
   if (error?.code === '23514') throw new Error(MENSAGEM_ULTIMO_ADMIN)
   falhou('salvar_pessoa', error)
   return data as string
+}
+
+type LinhaMeuItem = { id: string; evento_id: string; local_id: string; inicio: string; fim: string; entrada: SituacaoEntrada; saida: SituacaoSaida }
+
+/** Completa meus itens com nome do evento, nome do local e horário dos registros (sem coordenadas). */
+async function montarMinhas(linhas: LinhaMeuItem[]): Promise<MinhaEscala[]> {
+  if (linhas.length === 0) return []
+  const cliente = obterCliente()
+  const ids = linhas.map((l) => l.id)
+  const [eventos, locais, registros] = await Promise.all([
+    cliente.from('eventos').select('id, nome').in('id', [...new Set(linhas.map((l) => l.evento_id))]),
+    cliente.from('locais').select('id, nome').in('id', [...new Set(linhas.map((l) => l.local_id))]),
+    // só colunas sem localização; a ordem por horário deixa o último registro de cada tipo por cima
+    cliente.from('registros').select('item_id, tipo, em').in('item_id', ids).order('em'),
+  ])
+  falhou('eventos', eventos.error)
+  falhou('locais', locais.error)
+  falhou('registros', registros.error)
+  const nomeEvento = new Map((eventos.data ?? []).map((e: { id: string; nome: string }) => [e.id, e.nome]))
+  const nomeLocal = new Map((locais.data ?? []).map((l: { id: string; nome: string }) => [l.id, l.nome]))
+  const ultimo = new Map<string, Date>()
+  for (const r of (registros.data ?? []) as { item_id: string; tipo: 'entrada' | 'saida'; em: string }[]) ultimo.set(`${r.item_id}|${r.tipo}`, new Date(r.em))
+  return linhas.map((l) => ({
+    id: l.id,
+    eventoNome: nomeEvento.get(l.evento_id) ?? '',
+    localNome: nomeLocal.get(l.local_id) ?? '',
+    inicio: new Date(l.inicio),
+    fim: new Date(l.fim),
+    entrada: l.entrada,
+    saida: l.saida,
+    entradaEm: ultimo.get(`${l.id}|entrada`) ?? null,
+    saidaEm: ultimo.get(`${l.id}|saida`) ?? null,
+  }))
+}
+
+const COLUNAS_MEU_ITEM = 'id, evento_id, local_id, inicio, fim, entrada, saida'
+
+/** POST na função de check-in com o token da sessão. Só o servidor grava entrada e saída. */
+async function chamarFuncaoCheckin<T>(corpo: CorpoCheckin): Promise<T> {
+  const { data } = await obterCliente().auth.getSession()
+  const token = data.session?.access_token
+  if (!token) throw new ErroCheckin('nao_autenticado')
+  let resposta: Response
+  try {
+    resposta = await fetch(CAMINHO_FUNCAO_CHECKIN, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(corpo),
+    })
+  } catch {
+    throw new ErroCheckin('falha_rede')
+  }
+  const json = (await resposta.json().catch(() => null)) as (T & { erro?: CodigoErroCheckin }) | null
+  if (!resposta.ok || !json) throw new ErroCheckin(json?.erro ?? 'falha_interna')
+  return json
 }
 
 type LinhaPessoa = { id: string; nome: string; email: string; perfil: Perfil; ativo: boolean }
@@ -122,6 +179,59 @@ export const dadosSupabase: Dados = {
       .is('revogado_em', null)
     falhou('aceites_termo', error)
   },
+  async lerAceiteTermo(igrejaId) {
+    const { data, error } = await obterCliente()
+      .from('aceites_termo')
+      .select('versao, aceito_em, revogado_em')
+      .eq('igreja_id', igrejaId)
+      .order('aceito_em', { ascending: false })
+      .limit(1)
+    falhou('aceites_termo', error)
+    const ultimo = data?.[0] as { versao: string; aceito_em: string; revogado_em: string | null } | undefined
+    if (!ultimo || !aceiteValido({ versao: ultimo.versao, revogadoEm: ultimo.revogado_em })) return null
+    return { versao: ultimo.versao, aceitoEm: new Date(ultimo.aceito_em) }
+  },
+
+  async listarMinhasEscalas(igrejaId, vinculoId, desde) {
+    const { data, error } = await obterCliente()
+      .from('itens_escala')
+      .select(COLUNAS_MEU_ITEM)
+      .eq('igreja_id', igrejaId)
+      .eq('vinculo_id', vinculoId)
+      .gte('fim', desde.toISOString())
+      .order('inicio')
+      .limit(200)
+    falhou('itens_escala', error)
+    const [itens, regras, fuso] = await Promise.all([
+      montarMinhas((data ?? []) as LinhaMeuItem[]),
+      dadosSupabase.lerRegras(igrejaId),
+      dadosSupabase.lerFuso(igrejaId),
+    ])
+    return { fuso, regras, itens }
+  },
+
+  async listarMeuHistorico(igrejaId, vinculoId, ate) {
+    const { data, error } = await obterCliente()
+      .from('itens_escala')
+      .select(COLUNAS_MEU_ITEM)
+      .eq('igreja_id', igrejaId)
+      .eq('vinculo_id', vinculoId)
+      .lt('fim', ate.toISOString())
+      .order('inicio', { ascending: false })
+      .limit(200)
+    falhou('itens_escala', error)
+    const [itens, fuso] = await Promise.all([montarMinhas((data ?? []) as LinhaMeuItem[]), dadosSupabase.lerFuso(igrejaId)])
+    return { fuso, itens }
+  },
+
+  async fazerCheckin(itemId, leitura) {
+    return chamarFuncaoCheckin<RespostaEntrada>({ itemId, tipo: 'entrada', lat: leitura.lat, lng: leitura.lng, precisaoM: leitura.precisaoM })
+  },
+
+  async fazerCheckout(itemId) {
+    return chamarFuncaoCheckin<RespostaSaida>({ itemId, tipo: 'saida' })
+  },
+
   async listarLocais(igrejaId) {
     const { data, error } = await obterCliente()
       .from('locais')

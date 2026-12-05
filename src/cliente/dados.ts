@@ -2,6 +2,9 @@ import { createContext, createElement, useContext, type ReactNode } from 'react'
 import type { EntradaLog, Local, Ministerio, NovaPessoa, NovoLocal, Pessoa, ResultadoImportacao } from '../shared/gestao'
 import type { Evento, ItemEscala, NovoItemEscala, ResultadoCriacao } from '../shared/escala'
 import type { Regras } from '../shared/regras'
+import type { RespostaEntrada, RespostaSaida } from '../shared/checkinApi'
+import type { MinhaEscala, MinhasEscalas } from '../shared/minhasEscalas'
+import type { Leitura } from './localizacao'
 import type { Vinculo } from '../shared/tipos'
 import { MODO_DEMO } from './demo'
 import { dadosDemo } from './dadosDemo'
@@ -20,6 +23,18 @@ export interface Dados {
   termoAceito(igrejaId: string): Promise<boolean>
   aceitarTermo(igrejaId: string): Promise<void>
   revogarTermo(igrejaId: string): Promise<void>
+  /** O aceite vigente (versão atual, não revogado) e quando foi feito; nulo se não houver. */
+  lerAceiteTermo(igrejaId: string): Promise<{ versao: string; aceitoEm: Date } | null>
+
+  // ---- Check-in da própria pessoa (qualquer perfil pode ser escalado) ----
+  /** Meus itens que terminam em `desde` ou depois, do mais cedo ao mais tarde, com fuso e regras da igreja. */
+  listarMinhasEscalas(igrejaId: string, vinculoId: string, desde: Date): Promise<MinhasEscalas>
+  /** Meus itens que terminaram antes de `ate`, do mais recente ao mais antigo. Sem coordenadas. */
+  listarMeuHistorico(igrejaId: string, vinculoId: string, ate: Date): Promise<{ fuso: string; itens: MinhaEscala[] }>
+  /** Só o servidor grava: chama a função de check-in. Falha com ErroCheckin. */
+  fazerCheckin(itemId: string, leitura: Leitura): Promise<RespostaEntrada>
+  /** Check-out não usa localização. Falha com ErroCheckin. */
+  fazerCheckout(itemId: string): Promise<RespostaSaida>
 
   // ---- Configurações da igreja (só o administrador; o banco também recusa os demais) ----
   listarLocais(igrejaId: string): Promise<Local[]>

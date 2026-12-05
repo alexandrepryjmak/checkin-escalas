@@ -10,6 +10,8 @@ Stack: Vite, React 18, TypeScript, Vitest, Playwright, Supabase (esquema `checki
 - `npm test`: roda o Vitest uma vez
 - `npx playwright test`: testes de ponta a ponta (sobem o Vite sozinhos, só Chromium)
 - `npm run build`: confere tipos e gera `dist`
+- `npm run typecheck`: confere tipos do app, dos testes e das funções Netlify
+- `npm run test:db`: migrações e testes pgTAP num Postgres 16 descartável
 
 Se o Chromium do Playwright não puder ser baixado, aponte para um Chrome instalado:
 `PLAYWRIGHT_CHROME_PATH=/usr/bin/google-chrome npx playwright test`.
@@ -19,6 +21,7 @@ Se o Chromium do Playwright não puder ser baixado, aponte para um Chrome instal
 - `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`: projeto Supabase. Com a URL vazia, o app abre em modo demonstração.
 - `VITE_NOME_APP`: nome do produto (padrão "Check-in de Escalas").
 - `/?demo=1` força o modo demonstração mesmo com o Supabase configurado.
+- Só nas funções Netlify (nunca com prefixo `VITE_`): `SUPABASE_SERVICE_ROLE_KEY` (chave de serviço, usada para gravar check-in e check-out). A URL e a chave anônima vêm de `SUPABASE_URL` e `SUPABASE_ANON_KEY` ou, se ausentes, das variáveis `VITE_` acima.
 
 ## Limites gratuitos do Netlify (conferido em 2026-12-05)
 

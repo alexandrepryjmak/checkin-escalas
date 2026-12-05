@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { dadosDemo, definirPerfilDemo, reiniciarDemo, IGREJA_DEMO } from './dadosDemo'
+import { dadosDemo, definirPerfilDemo, registrosDemo, reiniciarDemo, IGREJA_DEMO } from './dadosDemo'
 import { PERFIS } from './demo'
 
 beforeEach(() => reiniciarDemo())
@@ -138,5 +138,53 @@ describe('dadosDemo, escala iniciada', () => {
     await expect(dadosDemo.excluirEvento(ev.id)).rejects.toThrow('Esta escala já começou e não pode ser alterada')
     await dadosDemo.removerItensEscala([longe.id])
     expect(await dadosDemo.listarItensEscala(IGREJA_DEMO.id, new Date())).toHaveLength(1)
+  })
+})
+
+describe('dadosDemo, check-in pela mesma regra do servidor', () => {
+  const TEMPLO = { lat: -26.2433, lng: -48.6384 }
+
+  async function escalarDiego(inicio: Date): Promise<string> {
+    definirPerfilDemo('admin')
+    const evento = await dadosDemo.criarEvento(IGREJA_DEMO.id, 'Culto de teste')
+    await dadosDemo.criarItensEscala(IGREJA_DEMO.id, [
+      { eventoId: evento.id, ministerioId: 'ministerio-louvor', vinculoId: 'vinculo-demo-diego', localId: 'local-templo', inicio, fim: new Date(inicio.getTime() + 2 * 3600_000) },
+    ])
+    definirPerfilDemo('voluntario')
+    const { itens } = await dadosDemo.listarMinhasEscalas(IGREJA_DEMO.id, 'vinculo-demo-diego', new Date(0))
+    return itens[0].id
+  }
+
+  it('no raio não guarda coordenadas; fora guarda', async () => {
+    const id = await escalarDiego(new Date(Date.now() + 10 * 60_000))
+    await dadosDemo.aceitarTermo(IGREJA_DEMO.id)
+    expect(await dadosDemo.fazerCheckin(id, { lat: TEMPLO.lat + 0.018, lng: TEMPLO.lng, precisaoM: 10 })).toMatchObject({ situacao: 'fora_do_local' })
+    expect(await dadosDemo.fazerCheckin(id, { ...TEMPLO, precisaoM: 10 })).toEqual({ situacao: 'presente', distanciaM: 0 })
+    expect(registrosDemo().map((r) => [r.situacao, r.lat])).toEqual([['fora_do_local', TEMPLO.lat + 0.018], ['presente', null]])
+    const { itens } = await dadosDemo.listarMinhasEscalas(IGREJA_DEMO.id, 'vinculo-demo-diego', new Date(0))
+    expect(itens[0]).toMatchObject({ entrada: 'presente', eventoNome: 'Culto de teste', localNome: 'Templo principal' })
+    expect(itens[0].entradaEm).toBeInstanceOf(Date)
+  })
+
+  it('sem o termo, ou com o termo revogado, recusa com sem_termo', async () => {
+    const id = await escalarDiego(new Date(Date.now() + 10 * 60_000))
+    await expect(dadosDemo.fazerCheckin(id, { ...TEMPLO, precisaoM: 10 })).rejects.toMatchObject({ codigo: 'sem_termo' })
+    await dadosDemo.aceitarTermo(IGREJA_DEMO.id)
+    await dadosDemo.revogarTermo(IGREJA_DEMO.id)
+    await expect(dadosDemo.fazerCheckin(id, { ...TEMPLO, precisaoM: 10 })).rejects.toMatchObject({ codigo: 'sem_termo' })
+    expect(registrosDemo()).toHaveLength(0)
+  })
+
+  it('outro perfil não registra no item do Diego', async () => {
+    const id = await escalarDiego(new Date(Date.now() + 10 * 60_000))
+    await dadosDemo.aceitarTermo(IGREJA_DEMO.id)
+    definirPerfilDemo('lider')
+    await expect(dadosDemo.fazerCheckin(id, { ...TEMPLO, precisaoM: 10 })).rejects.toMatchObject({ codigo: 'item_de_outra_pessoa' })
+  })
+
+  it('check-out sem entrada devolve sem_entrada', async () => {
+    const id = await escalarDiego(new Date(Date.now() + 10 * 60_000))
+    await dadosDemo.aceitarTermo(IGREJA_DEMO.id)
+    await expect(dadosDemo.fazerCheckout(id)).rejects.toMatchObject({ codigo: 'sem_entrada' })
   })
 })
