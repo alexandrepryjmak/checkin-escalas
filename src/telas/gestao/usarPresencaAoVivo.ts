@@ -21,13 +21,14 @@ export function usarAgora(ms = 15_000): Date {
  * novo a cada 30 segundos enquanto a página está visível. Cancela tudo ao sair. Pedidos não se atropelam:
  * se chega aviso durante uma consulta, faz mais uma logo depois.
  */
-export function usarPresencaAoVivo(igrejaId: string, intervalo: { de: Date; ate: Date } | null) {
+export function usarPresencaAoVivo(igrejaId: string, intervalo: { de: Date; ate: Date } | null, ministerioIds: string[] | null = null) {
   const dados = usarDados()
   const [presenca, setPresenca] = useState<PresencaPeriodo | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [atualizadoEm, setAtualizadoEm] = useState<Date | null>(null)
   const de = intervalo?.de.getTime()
   const ate = intervalo?.ate.getTime()
+  const ministerios = ministerioIds ? ministerioIds.join(',') : null
 
   useEffect(() => {
     setPresenca(null)
@@ -43,7 +44,7 @@ export function usarPresencaAoVivo(igrejaId: string, intervalo: { de: Date; ate:
       }
       emVoo = true
       try {
-        const r = await dados.listarPresenca(igrejaId, new Date(de!), new Date(ate!))
+        const r = await dados.listarPresenca(igrejaId, new Date(de!), new Date(ate!), ministerios === null ? undefined : { registros: true, ministerioIds: ministerios === '' ? [] : ministerios.split(',') })
         if (!ativo) return
         setPresenca(r)
         setErro(null)
@@ -72,7 +73,7 @@ export function usarPresencaAoVivo(igrejaId: string, intervalo: { de: Date; ate:
       clearInterval(tique)
       document.removeEventListener('visibilitychange', seVisivel)
     }
-  }, [dados, igrejaId, de, ate])
+  }, [dados, igrejaId, de, ate, ministerios])
 
   return { presenca, erro, atualizadoEm }
 }

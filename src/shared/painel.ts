@@ -22,6 +22,8 @@ export type PresencaPeriodo = { fuso: string; regras: Regras; itens: ItemPresenc
 export type OpcoesPresenca = {
   /** Lê também os registros (horários, distância e, quando permitido, o ponto). O relatório dispensa. */
   registros: boolean
+  /** Só estes ministérios (o líder passa os que lidera). Lista vazia: nada. Sem a opção: o que o perfil lê. */
+  ministerioIds?: string[]
 }
 
 /** Maior período que o relatório aceita, em dias corridos. */

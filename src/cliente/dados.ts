@@ -91,7 +91,7 @@ export interface Dados {
   /**
    * Itens com início em [de, ate), do mais cedo ao mais tarde, com fuso e regras da igreja. Com `registros`
    * (o padrão), traz horários, distância e o ponto de quem está fora do local, lido só pela visão
-   * registros_visiveis: o ponto vem nulo quando o banco não deixa o perfil ver. Pagina em vez de cortar.
+   * registros_visiveis: o ponto vem nulo quando o banco não deixa o perfil ver. Com `ministerioIds`, a consulta já pede só esses ministérios. Pagina em vez de cortar.
    */
   listarPresenca(igrejaId: string, de: Date, ate: Date, opcoes?: OpcoesPresenca): Promise<PresencaPeriodo>
   /** Avisa quando algum item de escala da igreja muda (tempo real). Devolve a função que cancela a assinatura. */

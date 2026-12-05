@@ -24,7 +24,7 @@ declare global {
 const checkin = (page: Page, nome: string, ponto: { latitude: number; longitude: number }) =>
   page.evaluate(([n, la, ln]) => window.__demo!.checkin(n as string, la as number, ln as number), [nome, ponto.latitude, ponto.longitude])
 
-async function agendar(page: Page, ministerio: string, pessoas: string[]) {
+async function agendar(page: Page, ministerio: string, pessoas: string[], localNome = 'Templo principal') {
   const form = page.getByRole('form', { name: 'Nova escala' })
   const lista = (nome: string) => form.getByRole('combobox', { name: nome, exact: true })
   const existe = (await lista('Evento').locator('option').allTextContents()).includes('Culto de domingo, 18h')
@@ -33,7 +33,7 @@ async function agendar(page: Page, ministerio: string, pessoas: string[]) {
     await lista('Evento').selectOption({ label: 'Novo evento' })
     await form.getByRole('textbox', { name: 'Nome do novo evento' }).fill('Culto de domingo, 18h')
   }
-  await lista('Local').selectOption({ label: 'Templo principal' })
+  await lista('Local').selectOption({ label: localNome })
   await form.getByRole('textbox', { name: 'Data', exact: true }).fill('2027-01-10')
   await form.getByRole('textbox', { name: 'Início', exact: true }).fill('18:00')
   await form.getByRole('textbox', { name: 'Fim', exact: true }).fill('20:00')
@@ -46,7 +46,7 @@ async function agendar(page: Page, ministerio: string, pessoas: string[]) {
 /** O administrador cadastra Gabriela Alves no Louvor e escala Louvor (Diego, Bruno, Gabriela) e Recepção (Elisa). */
 async function prepararCulto(page: Page) {
   await page.clock.install({ time: INICIO_TESTE })
-  await page.goto('/?demo=1')
+  await page.goto('/?demo=1&e2e=1')
   await irPara(page, 'Configurações')
   await page.getByRole('navigation', { name: 'Configurações' }).getByRole('link', { name: 'Pessoas', exact: true }).click()
   await page.getByRole('button', { name: 'Nova pessoa' }).click()
@@ -273,4 +273,43 @@ test('Exportar em Excel baixa um .xlsx com Resumo e Detalhe, sem coordenadas nem
   const texto = tudo.join('\n').toLowerCase()
   expect(texto).toContain('bruno lima')
   expect(texto).not.toMatch(/lat|lng|latitude|longitude|e-mail|email|@|-26\.|-48\./)
+})
+
+test('líder escalado como voluntário em outro ministério não o vê no Painel nem no Relatório, mas vê em Minhas escalas', async ({ page }) => {
+  await prepararCulto(page)
+  // Bruno (líder do Louvor) também serve na Recepção, escalado pelo administrador
+  await irPara(page, 'Configurações')
+  await page.getByRole('navigation', { name: 'Configurações' }).getByRole('link', { name: 'Pessoas', exact: true }).click()
+  await page.getByRole('row').filter({ hasText: 'Bruno Lima' }).getByRole('button', { name: 'Editar' }).click()
+  await page.getByRole('checkbox', { name: 'Recepção' }).check()
+  await page.getByRole('button', { name: 'Salvar pessoa' }).click()
+  await expect(page.getByRole('row').filter({ hasText: 'Bruno Lima' })).toContainText('Louvor, Recepção')
+  await irPara(page, 'Escalas')
+  await agendar(page, 'Recepção', ['Bruno Lima'], 'Sala de ensaio')
+
+  await perfil(page, 'lider')
+  await irPara(page, 'Painel')
+  await expect(page.getByRole('group', { name: 'Ministério Louvor' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Ministério Recepção' })).toHaveCount(0)
+  await expect(page.getByTestId('pessoa-linha')).toHaveCount(3)
+  await expect(contadores(page)).toContainText('Aguardando 3')
+
+  await irPara(page, 'Relatório')
+  await expect(page.getByRole('combobox', { name: 'Ministério', exact: true }).locator('option')).toHaveText(['Todos os ministérios', 'Louvor'])
+  await expect(page.getByRole('table', { name: 'Detalhe das escalas' }).getByRole('row')).toHaveCount(4)
+  await expect(page.getByRole('table', { name: 'Detalhe das escalas' })).not.toContainText('Recepção')
+
+  await irPara(page, 'Minhas escalas')
+  await expect(page.getByTestId('minha-escala')).toHaveCount(2)
+})
+
+test('presente que ainda não saiu mostra "saída pendente"', async ({ page }) => {
+  await prepararCulto(page)
+  await irPara(page, 'Painel')
+  await page.clock.fastForward('01:45:00')
+  await checkin(page, 'Diego Rocha', TEMPLO)
+  await expect(linha(page, 'Diego Rocha')).toContainText('saída pendente')
+  await page.evaluate(() => window.__demo!.checkout('Diego Rocha'))
+  await expect(linha(page, 'Diego Rocha')).not.toContainText('saída pendente')
+  await expect(linha(page, 'Elisa Martins')).not.toContainText('saída pendente')
 })

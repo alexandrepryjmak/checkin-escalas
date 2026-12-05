@@ -484,21 +484,22 @@ export const dadosSupabase: Dados = {
 
   async listarPresenca(igrejaId, de, ate, opcoes) {
     const cliente = obterCliente()
-    const [fuso, regras, linhas] = await Promise.all([
-      dadosSupabase.lerFuso(igrejaId),
-      dadosSupabase.lerRegras(igrejaId),
-      paginar<LinhaPresenca>('itens_escala', (inicio, fim) =>
-        cliente
-          .from('itens_escala')
-          .select('id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim, entrada, saida')
-          .eq('igreja_id', igrejaId)
-          .gte('inicio', de.toISOString())
-          .lt('inicio', ate.toISOString())
-          .order('inicio')
-          .order('id')
-          .range(inicio, fim),
-      ),
-    ])
+    const ministerioIds = opcoes?.ministerioIds
+    const [fuso, regras] = await Promise.all([dadosSupabase.lerFuso(igrejaId), dadosSupabase.lerRegras(igrejaId)])
+    // a política itens_ler também deixa o líder ler os itens em que ele próprio está escalado: o filtro vai na consulta
+    const linhas =
+      ministerioIds && ministerioIds.length === 0
+        ? []
+        : await paginar<LinhaPresenca>('itens_escala', (inicio, fim) => {
+            let q = cliente
+              .from('itens_escala')
+              .select('id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim, entrada, saida')
+              .eq('igreja_id', igrejaId)
+              .gte('inicio', de.toISOString())
+              .lt('inicio', ate.toISOString())
+            if (ministerioIds) q = q.in('ministerio_id', ministerioIds)
+            return q.order('inicio').order('id').range(inicio, fim)
+          })
     const registros = opcoes?.registros ?? true ? await lerRegistros(linhas.map((l) => l.id)) : new Map<string, LinhaRegistro[]>()
     const itens = linhas.map<ItemPresenca>((l) => {
       const dele = registros.get(l.id) ?? []

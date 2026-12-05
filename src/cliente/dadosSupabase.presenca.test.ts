@@ -1,15 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-type Chamada = { tabela: string; filtros: string[]; de?: number; ate?: number }
+type Chamada = { tabela: string; filtros: string[]; args: unknown[][]; de?: number; ate?: number }
 const chamadas: Chamada[] = []
 let tabelas: Record<string, Record<string, unknown>[]> = {}
 const canais: { filtro: unknown; removido: boolean; aoMudar: () => void }[] = []
 
 function consulta(tabela: string) {
-  const c: Chamada = { tabela, filtros: [] }
+  const c: Chamada = { tabela, filtros: [], args: [] }
   chamadas.push(c)
   const b: Record<string, unknown> = {}
-  for (const m of ['select', 'eq', 'gte', 'lt', 'in', 'order']) b[m] = (...a: unknown[]) => { c.filtros.push(`${m}:${String(a[0])}`); return b }
+  for (const m of ['select', 'eq', 'gte', 'lt', 'in', 'order']) b[m] = (...a: unknown[]) => { c.filtros.push(`${m}:${String(a[0])}`); c.args.push(a); return b }
   b.range = (de: number, ate: number) => { c.de = de; c.ate = ate; return b }
   b.maybeSingle = async () => ({ data: null, error: null })
   b.single = async () => ({ data: { fuso: 'America/Sao_Paulo' }, error: null })
@@ -88,6 +88,26 @@ describe('dadosSupabase.listarPresenca', () => {
     const r = await dadosSupabase.listarPresenca('igreja', de, ate, { registros: false })
     expect(r.itens).toHaveLength(2300)
     expect(chamadas.filter((c) => c.tabela === 'itens_escala').map((c) => c.de)).toEqual([0, 1000, 2000])
+  })
+
+  it('com ministerioIds (líder) o filtro vai na consulta, não depois', async () => {
+    tabelas.itens_escala = [linhaItem(1)]
+    await dadosSupabase.listarPresenca('igreja', de, ate, { registros: false, ministerioIds: ['m1', 'm2'] })
+    const c = chamadas.find((x) => x.tabela === 'itens_escala')!
+    expect(c.filtros).toContain('in:ministerio_id')
+    expect(c.args).toContainEqual(['ministerio_id', ['m1', 'm2']])
+  })
+
+  it('líder sem ministérios: lista vazia sem consultar os itens', async () => {
+    tabelas.itens_escala = [linhaItem(1)]
+    const r = await dadosSupabase.listarPresenca('igreja', de, ate, { registros: true, ministerioIds: [] })
+    expect(r.itens).toEqual([])
+    expect(chamadas.map((x) => x.tabela)).not.toContain('itens_escala')
+  })
+
+  it('sem ministerioIds (admin, consulta) não filtra por ministério', async () => {
+    await dadosSupabase.listarPresenca('igreja', de, ate, { registros: false })
+    expect(chamadas.find((x) => x.tabela === 'itens_escala')!.filtros).not.toContain('in:ministerio_id')
   })
 
   it('sem registros (relatório) não consulta registros nenhum', async () => {

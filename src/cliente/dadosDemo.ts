@@ -207,7 +207,8 @@ function veLocalExato(): boolean {
 /** Itens que o perfil atual pode ler: igreja toda para administrador e consulta, só os ministérios do líder. */
 function itensLegiveis(): ItemDemo[] {
   if (perfilAtual === 'admin' || perfilAtual === 'consulta') return gestao.itens
-  if (perfilAtual === 'lider') return gestao.itens.filter((i) => geroMinisterio(i.ministerioId))
+  // como a política itens_ler: o líder também lê os itens em que ele mesmo está escalado
+  if (perfilAtual === 'lider') return gestao.itens.filter((i) => geroMinisterio(i.ministerioId) || i.vinculoId === `vinculo-${PESSOAS_DEMO.lider.id}`)
   return []
 }
 
@@ -443,7 +444,9 @@ export const dadosDemo: Dados = {
 
   async listarPresenca(_igrejaId, de, ate, opcoes) {
     const comRegistros = opcoes?.registros ?? true
+    const ministerioIds = opcoes?.ministerioIds
     const itens = itensLegiveis()
+      .filter((i) => !ministerioIds || ministerioIds.includes(i.ministerioId))
       .filter((i) => i.inicio.getTime() >= de.getTime() && i.inicio.getTime() < ate.getTime())
       .sort((a, b) => a.inicio.getTime() - b.inicio.getTime())
       .map((i) => paraPresenca(i, comRegistros))
@@ -485,7 +488,9 @@ function aparelhoDe(nome: string): { banco: Banco; itemId: string; usuarioId: st
   return { banco, itemId: item.id, usuarioId }
 }
 
-if (MODO_DEMO && typeof window !== 'undefined') {
+// o gancho de testes só existe em desenvolvimento ou com &e2e=1 na página; a demonstração em si segue disponível
+const GANCHO_DE_TESTE = import.meta.env.DEV || (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('e2e') === '1')
+if (MODO_DEMO && GANCHO_DE_TESTE && typeof window !== 'undefined') {
   ;(window as unknown as { __demo: unknown }).__demo = {
     async checkin(nome: string, lat: number, lng: number) {
       const a = aparelhoDe(nome)

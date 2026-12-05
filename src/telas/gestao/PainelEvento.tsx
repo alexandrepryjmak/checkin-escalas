@@ -20,7 +20,7 @@ export function PainelEvento() {
   const perfil = vinculoAtivo?.perfil
   if (!vinculoAtivo || (perfil !== 'admin' && perfil !== 'lider' && perfil !== 'consulta')) return <Navigate to="/" replace />
   // a chave refaz a tela quando muda o vínculo (outro perfil vê outros dados)
-  return <TelaPainel key={vinculoAtivo.id} igrejaId={vinculoAtivo.igrejaId} />
+  return <TelaPainel key={vinculoAtivo.id} igrejaId={vinculoAtivo.igrejaId} ministerioIdsDoLider={perfil === 'lider' ? vinculoAtivo.ministerioIds : null} />
 }
 
 type Base = { fuso: string; eventos: Evento[]; locais: Local[]; ministerios: Ministerio[]; pessoas: Pessoa[] }
@@ -40,7 +40,7 @@ function agruparOcorrencias(itens: ItemPresenca[]): Ocorrencia[] {
 
 type MapaAberto = { nome: string; local: Local; ponto: Ponto; distanciaM: number | null }
 
-function TelaPainel({ igrejaId }: { igrejaId: string }) {
+function TelaPainel({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; ministerioIdsDoLider: string[] | null }) {
   const dados = usarDados()
   const base = usarCarga<Base>(async () => {
     const [fuso, eventos, locais, ministerios, pessoas] = await Promise.all([
@@ -64,7 +64,7 @@ function TelaPainel({ igrejaId }: { igrejaId: string }) {
     const { de, ate } = limitesDoPeriodo(dia, dia, fuso)
     return { de, ate }
   }, [fuso, dia])
-  const ao_vivo = usarPresencaAoVivo(igrejaId, intervalo)
+  const ao_vivo = usarPresencaAoVivo(igrejaId, intervalo, ministerioIdsDoLider)
 
   if (base.erro) return <p role="alert" className="erro">{base.erro}</p>
   const b = base.dados
@@ -102,7 +102,8 @@ function TelaPainel({ igrejaId }: { igrejaId: string }) {
       </div>
       {ao_vivo.erro && <p role="alert" className="erro">{ao_vivo.erro}</p>}
       {!presenca && !ao_vivo.erro && <p>Carregando.</p>}
-      {presenca && !atual && <p className="ajuda">Nenhuma escala neste dia.</p>}
+      {ministerioIdsDoLider?.length === 0 && <p className="ajuda">Você ainda não lidera nenhum ministério.</p>}
+      {presenca && !atual && ministerioIdsDoLider?.length !== 0 && <p className="ajuda">Nenhuma escala neste dia.</p>}
       {presenca && atual && (
         <Ocorrido
           ocorrencia={atual}
@@ -200,6 +201,7 @@ function LinhaPessoa({
         {ROTULO_ENTRADA_PAINEL[situacao]}
         {registrouEntrada && item.entradaEm ? ` ${rotuloHora(item.entradaEm, fuso)}` : ''}
       </span>
+      {entrou && item.saida === 'aguardando' && <span className="estado estado-saida">saída pendente</span>}
       {entrou && item.saida !== 'aguardando' && (
         <span className="estado estado-saida">
           {ROTULO_SAIDA_PAINEL[item.saida]}

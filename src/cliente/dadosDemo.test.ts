@@ -296,3 +296,30 @@ describe('dadosDemo, painel de presença', () => {
     expect(avisos).toBe(antes)
   })
 })
+
+describe('dadosDemo, líder escalado como voluntário em outro ministério', () => {
+  const dia = new Date(Date.now() + 10 * 60_000)
+  const de = new Date(dia.getTime() - 3600_000)
+  const ate = new Date(dia.getTime() + 3 * 3600_000)
+
+  it('o filtro por ministérios do líder tira o item da Recepção, mesmo ele podendo ler o próprio item', async () => {
+    definirPerfilDemo('admin')
+    const pessoas = await dadosDemo.listarPessoas(IGREJA_DEMO.id)
+    const bruno = pessoas.find((p) => p.id === 'vinculo-demo-bruno')!
+    await dadosDemo.atualizarPessoa(IGREJA_DEMO.id, bruno.id, { ...bruno, ministerioIds: [...bruno.ministerioIds, 'ministerio-recepcao'] })
+    const evento = await dadosDemo.criarEvento(IGREJA_DEMO.id, 'Culto de teste')
+    const fim = new Date(dia.getTime() + 2 * 3600_000)
+    await dadosDemo.criarItensEscala(IGREJA_DEMO.id, [
+      { eventoId: evento.id, ministerioId: 'ministerio-recepcao', vinculoId: 'vinculo-demo-bruno', localId: 'local-templo', inicio: dia, fim },
+      { eventoId: evento.id, ministerioId: 'ministerio-louvor', vinculoId: 'vinculo-demo-diego', localId: 'local-templo', inicio: dia, fim },
+    ])
+    definirPerfilDemo('lider')
+    // como o banco: sem filtro, o líder lê também o próprio item da Recepção
+    expect((await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate)).itens.map((i) => i.ministerioId).sort()).toEqual(['ministerio-louvor', 'ministerio-recepcao'])
+    const filtrado = await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate, { registros: true, ministerioIds: ['ministerio-louvor'] })
+    expect(filtrado.itens.map((i) => i.ministerioId)).toEqual(['ministerio-louvor'])
+    expect((await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate, { registros: true, ministerioIds: [] })).itens).toEqual([])
+    // Minhas escalas segue mostrando o item dele
+    expect((await dadosDemo.listarMinhasEscalas(IGREJA_DEMO.id, 'vinculo-demo-bruno', new Date(0))).itens).toHaveLength(1)
+  })
+})

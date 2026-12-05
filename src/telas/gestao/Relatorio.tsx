@@ -58,7 +58,7 @@ function TelaRelatorio({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; m
     const { de: inicio, ate: fim } = limitesDoPeriodo(deVale, ateVale, fuso)
     dados
       // o relatório só precisa das situações: sem registros, nenhuma coordenada chega aqui
-      .listarPresenca(igrejaId, inicio, fim, { registros: false })
+      .listarPresenca(igrejaId, inicio, fim, { registros: false, ...(ministerioIdsDoLider ? { ministerioIds: ministerioIdsDoLider } : {}) })
       .then((r) => {
         if (cancelado) return
         setPresenca(r)
@@ -68,7 +68,7 @@ function TelaRelatorio({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; m
     return () => {
       cancelado = true
     }
-  }, [dados, igrejaId, fuso, deVale, ateVale])
+  }, [dados, igrejaId, fuso, deVale, ateVale, ministerioIdsDoLider])
 
   const b = base.dados
   const agora = new Date()
@@ -170,7 +170,8 @@ function TelaRelatorio({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; m
       {erroPeriodo && <p role="alert" className="erro">{erroPeriodo}</p>}
       {erro && <p role="alert" className="erro">{erro}</p>}
       {!erroPeriodo && !presenca && !erro && <p>Carregando.</p>}
-      {semDados && <p className="ajuda">Nenhuma escala neste período.</p>}
+      {ministerioIdsDoLider?.length === 0 && <p className="ajuda">Você ainda não lidera nenhum ministério.</p>}
+      {semDados && ministerioIdsDoLider?.length !== 0 && <p className="ajuda">Nenhuma escala neste período.</p>}
       {presenca && !erroPeriodo && !semDados && (
         <>
           <div className="acoes">
