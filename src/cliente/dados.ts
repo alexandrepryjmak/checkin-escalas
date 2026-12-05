@@ -4,6 +4,7 @@ import type { Evento, ItemEscala, NovoItemEscala, ResultadoCriacao } from '../sh
 import type { Regras } from '../shared/regras'
 import type { RespostaEntrada, RespostaSaida } from '../shared/checkinApi'
 import type { MinhaEscala, MinhasEscalas } from '../shared/minhasEscalas'
+import type { OpcoesPresenca, PresencaPeriodo } from '../shared/painel'
 import type { Leitura } from './localizacao'
 import type { Vinculo } from '../shared/tipos'
 import { MODO_DEMO } from './demo'
@@ -85,6 +86,16 @@ export interface Dados {
   /** Cria os itens numa transação só; quem já está escalado (mesmo evento, local e início) é pulado e contado. Nunca grava entrada nem saída. */
   criarItensEscala(igrejaId: string, itens: NovoItemEscala[]): Promise<ResultadoCriacao>
   removerItensEscala(ids: string[]): Promise<void>
+
+  // ---- Painel de presença e relatório (admin: toda a igreja; líder: só os ministérios que lidera; consulta: toda a igreja, só leitura) ----
+  /**
+   * Itens com início em [de, ate), do mais cedo ao mais tarde, com fuso e regras da igreja. Com `registros`
+   * (o padrão), traz horários, distância e o ponto de quem está fora do local, lido só pela visão
+   * registros_visiveis: o ponto vem nulo quando o banco não deixa o perfil ver. Pagina em vez de cortar.
+   */
+  listarPresenca(igrejaId: string, de: Date, ate: Date, opcoes?: OpcoesPresenca): Promise<PresencaPeriodo>
+  /** Avisa quando algum item de escala da igreja muda (tempo real). Devolve a função que cancela a assinatura. */
+  assinarItens(igrejaId: string, aoMudar: () => void): () => void
 
   listarLog(igrejaId: string): Promise<EntradaLog[]>
   /** Acrescenta uma linha ao registro de ações. Nunca recebe localização nem e-mail de terceiros. */

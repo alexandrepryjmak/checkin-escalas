@@ -7,6 +7,8 @@ export const CAMINHO_MINHAS_ESCALAS = '/minhas-escalas'
 /** A área do administrador tem subtelas: a rota casa com tudo abaixo deste caminho. */
 export const CAMINHO_CONFIGURACOES = '/configuracoes'
 export const CAMINHO_ESCALAS = '/escalas'
+export const CAMINHO_PAINEL = '/painel'
+export const CAMINHO_RELATORIO = '/relatorio'
 const MINHAS_ESCALAS: ItemMenu = { rotulo: 'Minhas escalas', caminho: CAMINHO_MINHAS_ESCALAS }
 
 const POR_PERFIL: Record<Perfil, ItemMenu[]> = {
@@ -16,20 +18,20 @@ const POR_PERFIL: Record<Perfil, ItemMenu[]> = {
     { rotulo: 'Perfil', caminho: '/perfil' },
   ],
   lider: [
-    { rotulo: 'Painel', caminho: '/painel' },
+    { rotulo: 'Painel', caminho: CAMINHO_PAINEL },
     { rotulo: 'Escalas', caminho: CAMINHO_ESCALAS },
-    { rotulo: 'Relatório', caminho: '/relatorio' },
+    { rotulo: 'Relatório', caminho: CAMINHO_RELATORIO },
     MINHAS_ESCALAS,
   ],
   consulta: [
-    { rotulo: 'Painel', caminho: '/painel' },
-    { rotulo: 'Relatório', caminho: '/relatorio' },
+    { rotulo: 'Painel', caminho: CAMINHO_PAINEL },
+    { rotulo: 'Relatório', caminho: CAMINHO_RELATORIO },
     MINHAS_ESCALAS,
   ],
   admin: [
-    { rotulo: 'Painel', caminho: '/painel' },
+    { rotulo: 'Painel', caminho: CAMINHO_PAINEL },
     { rotulo: 'Escalas', caminho: CAMINHO_ESCALAS },
-    { rotulo: 'Relatório', caminho: '/relatorio' },
+    { rotulo: 'Relatório', caminho: CAMINHO_RELATORIO },
     { rotulo: 'Configurações', caminho: CAMINHO_CONFIGURACOES },
     MINHAS_ESCALAS,
   ],

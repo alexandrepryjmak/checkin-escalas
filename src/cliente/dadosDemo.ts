@@ -5,10 +5,11 @@ import { REGRAS_PADRAO, type Regras } from '../shared/regras'
 import type { Perfil, SituacaoSaida, Vinculo } from '../shared/tipos'
 import { ErroCheckin, type RespostaEntrada, type RespostaSaida } from '../shared/checkinApi'
 import type { MinhaEscala } from '../shared/minhasEscalas'
+import type { ItemPresenca } from '../shared/painel'
 import { VERSAO_TERMO } from '../shared/termo'
 import { registrarCheckin, type Banco, type EntradaCheckin } from '../servidor/checkin'
 import type { Dados } from './dados'
-import type { PerfilId } from './demo'
+import { MODO_DEMO, type PerfilId } from './demo'
 
 // Pessoas e igreja inventadas. O estado mora no módulo: sobrevive à navegação dentro da página
 // e volta ao início quando a página recarrega.
@@ -75,6 +76,12 @@ function estadoInicial(): EstadoGestao {
 }
 
 let gestao = estadoInicial()
+
+/** Quem acompanha mudanças nos itens (o painel): na demonstração, o aviso sai na hora, na mesma página. */
+const ouvintesItens = new Set<{ igrejaId: string; aoMudar: () => void }>()
+function avisarItens(): void {
+  for (const o of [...ouvintesItens]) o.aoMudar()
+}
 
 function novoId(prefixo: string): string {
   return `${prefixo}-${gestao.proximo++}`
@@ -156,6 +163,7 @@ const bancoDemo: Banco = {
     if (!i || (i.entrada !== 'aguardando' && i.entrada !== 'fora_do_local')) return false
     i.entrada = e.situacao
     gestao.registros.push({ itemId: i.id, tipo: 'entrada', situacao: e.situacao, em: e.em, distanciaM: e.distanciaM, lat: e.coordenadas?.lat ?? null, lng: e.coordenadas?.lng ?? null })
+    avisarItens()
     return true
   },
   async aplicarSaida(e) {
@@ -163,12 +171,13 @@ const bancoDemo: Banco = {
     if (!i || i.saida !== 'aguardando' || (i.entrada !== 'presente' && i.entrada !== 'atrasado')) return false
     i.saida = e.situacao
     gestao.registros.push({ itemId: i.id, tipo: 'saida', situacao: e.situacao, em: e.em, distanciaM: null, lat: null, lng: null })
+    avisarItens()
     return true
   },
 }
 
-async function tocar(e: Omit<EntradaCheckin, 'usuarioId' | 'agora'>) {
-  const r = await registrarCheckin(bancoDemo, { ...e, usuarioId: PESSOAS_DEMO[perfilAtual].id, agora: new Date() })
+async function tocar(e: Omit<EntradaCheckin, 'usuarioId' | 'agora'>, banco: Banco = bancoDemo, usuarioId: string = PESSOAS_DEMO[perfilAtual].id) {
+  const r = await registrarCheckin(banco, { ...e, usuarioId, agora: new Date() })
   if (r.status !== 200) throw new ErroCheckin('erro' in r.corpo && r.corpo.erro !== 'metodo_nao_permitido' ? r.corpo.erro : 'falha_interna')
   return r.corpo
 }
@@ -184,6 +193,36 @@ function paraMinha(i: ItemDemo): MinhaEscala {
     localNome: gestao.locais.find((l) => l.id === i.localId)?.nome ?? '',
     inicio: new Date(i.inicio), fim: new Date(i.fim), entrada: i.entrada, saida: i.saida,
     entradaEm: ultimo('entrada'), saidaEm: ultimo('saida'),
+  }
+}
+
+/**
+ * Como o banco: administrador e líder (do ministério do item) veem o ponto exato quando o perfil está em
+ * regras.localExatoPara; consulta nunca vê.
+ */
+function veLocalExato(): boolean {
+  return (perfilAtual === 'admin' || perfilAtual === 'lider') && gestao.regras.localExatoPara.includes(perfilAtual)
+}
+
+/** Itens que o perfil atual pode ler: igreja toda para administrador e consulta, só os ministérios do líder. */
+function itensLegiveis(): ItemDemo[] {
+  if (perfilAtual === 'admin' || perfilAtual === 'consulta') return gestao.itens
+  if (perfilAtual === 'lider') return gestao.itens.filter((i) => geroMinisterio(i.ministerioId))
+  return []
+}
+
+function paraPresenca(i: ItemDemo, comRegistros: boolean): ItemPresenca {
+  const base: ItemPresenca = { ...i, inicio: new Date(i.inicio), fim: new Date(i.fim), entradaEm: null, saidaEm: null, distanciaM: null, ponto: null }
+  if (!comRegistros) return base
+  const ultimo = (tipo: 'entrada' | 'saida') => gestao.registros.filter((r) => r.itemId === i.id && r.tipo === tipo).at(-1) ?? null
+  const entrada = ultimo('entrada')
+  const saida = ultimo('saida')
+  return {
+    ...base,
+    entradaEm: entrada ? new Date(entrada.em) : null,
+    saidaEm: saida ? new Date(saida.em) : null,
+    distanciaM: entrada?.distanciaM ?? null,
+    ponto: entrada && entrada.lat !== null && entrada.lng !== null && veLocalExato() ? { lat: entrada.lat, lng: entrada.lng } : null,
   }
 }
 
@@ -362,6 +401,7 @@ export const dadosDemo: Dados = {
     if (gestao.itens.some((i) => i.eventoId === id && !podeAlterarItem(i, gestao.regras, new Date()))) throw new Error(MSG_ESCALA_COMECOU)
     gestao.eventos = gestao.eventos.filter((e) => e.id !== id)
     gestao.itens = gestao.itens.filter((i) => i.eventoId !== id)
+    avisarItens()
   },
   async listarItensEscala(_igrejaId, desde) {
     return gestao.itens
@@ -390,6 +430,7 @@ export const dadosDemo: Dados = {
       gestao.itens.push({ id: novoId('item'), ...i, inicio: new Date(i.inicio), fim: new Date(i.fim), entrada: 'aguardando', saida: 'aguardando' })
       criados++
     }
+    if (criados > 0) avisarItens()
     return { criados, jaEscalados }
   },
   async removerItensEscala(ids) {
@@ -397,6 +438,23 @@ export const dadosDemo: Dados = {
     if (alvo.some((i) => !geroMinisterio(i.ministerioId))) throw new Error(SEM_PERMISSAO)
     if (alvo.some((i) => !podeAlterarItem(i, gestao.regras, new Date()))) throw new Error(MSG_ESCALA_COMECOU)
     gestao.itens = gestao.itens.filter((i) => !ids.includes(i.id))
+    avisarItens()
+  },
+
+  async listarPresenca(_igrejaId, de, ate, opcoes) {
+    const comRegistros = opcoes?.registros ?? true
+    const itens = itensLegiveis()
+      .filter((i) => i.inicio.getTime() >= de.getTime() && i.inicio.getTime() < ate.getTime())
+      .sort((a, b) => a.inicio.getTime() - b.inicio.getTime())
+      .map((i) => paraPresenca(i, comRegistros))
+    return { fuso: 'America/Sao_Paulo', regras: copiaRegras(gestao.regras), itens }
+  },
+  assinarItens(igrejaId, aoMudar) {
+    const ouvinte = { igrejaId, aoMudar }
+    ouvintesItens.add(ouvinte)
+    return () => {
+      ouvintesItens.delete(ouvinte)
+    }
   },
 
   async listarLog() {
@@ -405,4 +463,37 @@ export const dadosDemo: Dados = {
   async registrarAcao(_igrejaId, acao, alvo) {
     gestao.log.push({ id: novoId('log'), em: new Date().toISOString(), quem: PESSOAS_DEMO[perfilAtual].nome, acao, alvo })
   },
+}
+
+/**
+ * Só na demonstração: o "celular" de cada voluntário, para os testes (e quem demonstra) fazerem check-in
+ * e check-out de uma pessoa sem trocar de perfil. Passa pelas mesmas regras do servidor (registrarCheckin).
+ */
+function aparelhoDe(nome: string): { banco: Banco; itemId: string; usuarioId: string } {
+  const pessoa = gestao.pessoas.find((p) => p.nome === nome)
+  const item = pessoa && gestao.itens.filter((i) => i.vinculoId === pessoa.id).sort((a, b) => a.inicio.getTime() - b.inicio.getTime())[0]
+  if (!item) throw new Error(`Sem escala para ${nome}`)
+  const usuarioId = `aparelho-${item.vinculoId}`
+  const banco: Banco = {
+    ...bancoDemo,
+    carregarItem: async (id) => {
+      const carregado = await bancoDemo.carregarItem(id)
+      return carregado && { ...carregado, vinculoUsuarioId: usuarioId }
+    },
+    termoVigente: async () => true,
+  }
+  return { banco, itemId: item.id, usuarioId }
+}
+
+if (MODO_DEMO && typeof window !== 'undefined') {
+  ;(window as unknown as { __demo: unknown }).__demo = {
+    async checkin(nome: string, lat: number, lng: number) {
+      const a = aparelhoDe(nome)
+      await tocar({ itemId: a.itemId, tipo: 'entrada', lat, lng, precisaoM: 10 }, a.banco, a.usuarioId)
+    },
+    async checkout(nome: string) {
+      const a = aparelhoDe(nome)
+      await tocar({ itemId: a.itemId, tipo: 'saida' }, a.banco, a.usuarioId)
+    },
+  }
 }

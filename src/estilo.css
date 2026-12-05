@@ -133,3 +133,34 @@ tr.inativa td { color: var(--cor-texto-suave); }
 .passos-instalar { padding-left: 1.25rem; }
 .passos-instalar li { margin-bottom: 0.5rem; }
 a.botao { display: inline-flex; align-items: center; text-decoration: none; }
+
+/* ---- Painel de presença e relatório ---- */
+input[type='date'] {
+  min-height: var(--altura-toque); font: inherit; color: var(--cor-texto);
+  border: 1px solid var(--cor-borda); border-radius: var(--raio); padding: 0 10px; background: var(--cor-superficie);
+}
+.filtros { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; margin: 8px 0; }
+.cabecalho-ocorrencia { font-size: 1.1rem; font-weight: 600; margin: 12px 0 4px; }
+.contadores { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 4px 0 8px; }
+.contadores span {
+  background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-radius: 999px; padding: 4px 12px; white-space: nowrap;
+}
+.contadores strong { margin-left: 4px; }
+.linha-presenca { border-left-width: 6px; }
+.linha-presenca .estado { font-weight: 600; }
+.estado-presente { border-left-color: #1c6b34; }
+.estado-atrasado { border-left-color: #b36b00; }
+.estado-fora_do_local { border-left-color: var(--cor-erro); }
+.estado-sem_resposta { border-left-color: #6b2a8a; }
+.estado-aguardando { border-left-color: var(--cor-borda); }
+.linha-presenca .estado-saida { color: var(--cor-texto-suave); font-weight: 400; }
+.botao-link { min-height: var(--altura-toque); padding: 0 12px; background: none; border: none; color: var(--cor-primaria); text-decoration: underline; }
+.janela-fundo {
+  position: fixed; inset: 0; background: rgba(28, 36, 48, 0.55); display: flex; align-items: center; justify-content: center;
+  padding: var(--espaco); z-index: 1000;
+}
+.janela {
+  background: var(--cor-superficie); border-radius: var(--raio); padding: var(--espaco); width: min(100%, 560px);
+  max-height: 100%; overflow-y: auto;
+}
+.janela h3 { margin-top: 0; }

@@ -5,9 +5,10 @@ import { REGRAS_PADRAO, type Regras } from '../shared/regras'
 import type { Perfil, SituacaoEntrada, SituacaoSaida, Vinculo } from '../shared/tipos'
 import { CAMINHO_FUNCAO_CHECKIN, ErroCheckin, type CodigoErroCheckin, type CorpoCheckin, type RespostaEntrada, type RespostaSaida } from '../shared/checkinApi'
 import type { MinhaEscala } from '../shared/minhasEscalas'
+import type { ItemPresenca } from '../shared/painel'
 import { aceiteValido, VERSAO_TERMO } from '../shared/termo'
 import type { Dados } from './dados'
-import { obterCliente } from './supabase'
+import { ESQUEMA, obterCliente } from './supabase'
 
 type LinhaVinculo = { id: string; igreja_id: string; nome: string; email: string; perfil: Perfil }
 
@@ -111,6 +112,42 @@ async function chamarFuncaoCheckin<T>(corpo: CorpoCheckin): Promise<T> {
   const json = (await resposta.json().catch(() => null)) as (T & { erro?: CodigoErroCheckin }) | null
   if (!resposta.ok || !json) throw new ErroCheckin(json?.erro ?? 'falha_interna')
   return json
+}
+
+/** O Supabase devolve no máximo 1000 linhas por pedido: por isso se lê em páginas, nunca cortando em silêncio. */
+const TAMANHO_PAGINA = 1000
+/** Quantos itens vão em cada pedido de registros (limita o tamanho do endereço do pedido). */
+const ITENS_POR_PEDIDO = 100
+
+async function paginar<T>(contexto: string, buscar: (de: number, ate: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const todas: T[] = []
+  for (let de = 0; ; de += TAMANHO_PAGINA) {
+    const { data, error } = await buscar(de, de + TAMANHO_PAGINA - 1)
+    falhou(contexto, error)
+    const pagina = (data ?? []) as T[]
+    todas.push(...pagina)
+    if (pagina.length < TAMANHO_PAGINA) return todas
+  }
+}
+
+type LinhaPresenca = { id: string; evento_id: string; ministerio_id: string; vinculo_id: string; local_id: string; inicio: string; fim: string; entrada: ItemPresenca['entrada']; saida: ItemPresenca['saida'] }
+type LinhaRegistro = { id: string; item_id: string; tipo: 'entrada' | 'saida'; em: string; distancia_m: number | null; lat: number | null; lng: number | null }
+
+/** Registros dos itens, só pela visão registros_visiveis (a tabela recusa leitura direta das coordenadas). */
+async function lerRegistros(itemIds: string[]): Promise<Map<string, LinhaRegistro[]>> {
+  const porItem = new Map<string, LinhaRegistro[]>()
+  const cliente = obterCliente()
+  const grupos: string[][] = []
+  for (let i = 0; i < itemIds.length; i += ITENS_POR_PEDIDO) grupos.push(itemIds.slice(i, i + ITENS_POR_PEDIDO))
+  const lidos = await Promise.all(
+    grupos.map((ids) =>
+      paginar<LinhaRegistro>('registros_visiveis', (de, ate) =>
+        cliente.from('registros_visiveis').select('id, item_id, tipo, em, distancia_m, lat, lng').in('item_id', ids).order('em').order('id').range(de, ate),
+      ),
+    ),
+  )
+  for (const r of lidos.flat()) porItem.set(r.item_id, [...(porItem.get(r.item_id) ?? []), r])
+  return porItem
 }
 
 type LinhaPessoa = { id: string; nome: string; email: string; perfil: Perfil; ativo: boolean }
@@ -443,6 +480,55 @@ export const dadosSupabase: Dados = {
     const { error } = await obterCliente().from('itens_escala').delete().in('id', ids)
     conferirEscalaIniciada(error)
     falhou('itens_escala', error)
+  },
+
+  async listarPresenca(igrejaId, de, ate, opcoes) {
+    const cliente = obterCliente()
+    const [fuso, regras, linhas] = await Promise.all([
+      dadosSupabase.lerFuso(igrejaId),
+      dadosSupabase.lerRegras(igrejaId),
+      paginar<LinhaPresenca>('itens_escala', (inicio, fim) =>
+        cliente
+          .from('itens_escala')
+          .select('id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim, entrada, saida')
+          .eq('igreja_id', igrejaId)
+          .gte('inicio', de.toISOString())
+          .lt('inicio', ate.toISOString())
+          .order('inicio')
+          .order('id')
+          .range(inicio, fim),
+      ),
+    ])
+    const registros = opcoes?.registros ?? true ? await lerRegistros(linhas.map((l) => l.id)) : new Map<string, LinhaRegistro[]>()
+    const itens = linhas.map<ItemPresenca>((l) => {
+      const dele = registros.get(l.id) ?? []
+      const ultimo = (tipo: 'entrada' | 'saida') => dele.filter((r) => r.tipo === tipo).at(-1) ?? null
+      const entrada = ultimo('entrada')
+      const saida = ultimo('saida')
+      return {
+        id: l.id, eventoId: l.evento_id, ministerioId: l.ministerio_id, vinculoId: l.vinculo_id, localId: l.local_id,
+        inicio: new Date(l.inicio), fim: new Date(l.fim), entrada: l.entrada, saida: l.saida,
+        entradaEm: entrada ? new Date(entrada.em) : null,
+        saidaEm: saida ? new Date(saida.em) : null,
+        distanciaM: entrada?.distancia_m ?? null,
+        // lat e lng só vêm preenchidos quando o banco deixa este perfil ver; nulos, nenhum link de mapa aparece
+        ponto: entrada && entrada.lat !== null && entrada.lng !== null ? { lat: entrada.lat, lng: entrada.lng } : null,
+      }
+    })
+    return { fuso, regras, itens }
+  },
+
+  assinarItens(igrejaId, aoMudar) {
+    const cliente = obterCliente()
+    // Tempo real: depende da tabela estar na publicação supabase_realtime (migração 0008). Se não estiver,
+    // a tela continua se atualizando pela consulta periódica.
+    const canal = cliente
+      .channel(`itens-escala-${igrejaId}`)
+      .on('postgres_changes', { event: '*', schema: ESQUEMA, table: 'itens_escala', filter: `igreja_id=eq.${igrejaId}` }, () => aoMudar())
+      .subscribe()
+    return () => {
+      void cliente.removeChannel(canal)
+    }
   },
 
   async listarLog(igrejaId) {

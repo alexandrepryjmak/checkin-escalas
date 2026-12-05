@@ -220,3 +220,79 @@ describe('dadosDemo, check-in pela mesma regra do servidor', () => {
     await expect(dadosDemo.fazerCheckout(id)).rejects.toMatchObject({ codigo: 'sem_entrada' })
   })
 })
+
+describe('dadosDemo, painel de presença', () => {
+  const TEMPLO = { lat: -26.2433, lng: -48.6384 }
+  const dia = new Date(Date.now() + 10 * 60_000)
+  const de = new Date(dia.getTime() - 3600_000)
+  const ate = new Date(dia.getTime() + 3 * 3600_000)
+
+  /** Diego (Louvor) e Elisa (Recepção) escalados; Diego tenta o check-in de longe. */
+  async function prepararForaDoLocal(): Promise<void> {
+    definirPerfilDemo('admin')
+    const evento = await dadosDemo.criarEvento(IGREJA_DEMO.id, 'Culto de teste')
+    const fim = new Date(dia.getTime() + 2 * 3600_000)
+    await dadosDemo.criarItensEscala(IGREJA_DEMO.id, [
+      { eventoId: evento.id, ministerioId: 'ministerio-louvor', vinculoId: 'vinculo-demo-diego', localId: 'local-templo', inicio: dia, fim },
+      { eventoId: evento.id, ministerioId: 'ministerio-recepcao', vinculoId: 'pessoa-elisa', localId: 'local-templo', inicio: dia, fim },
+    ])
+    definirPerfilDemo('voluntario')
+    const { itens } = await dadosDemo.listarMinhasEscalas(IGREJA_DEMO.id, 'vinculo-demo-diego', new Date(0))
+    await dadosDemo.aceitarTermo(IGREJA_DEMO.id)
+    await dadosDemo.fazerCheckin(itens[0].id, { lat: TEMPLO.lat + 0.018, lng: TEMPLO.lng, precisaoM: 10 })
+  }
+
+  it('administrador e líder veem o ponto de quem está fora do local; consulta nunca', async () => {
+    await prepararForaDoLocal()
+    definirPerfilDemo('admin')
+    expect((await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate)).itens.find((i) => i.vinculoId === 'vinculo-demo-diego')?.ponto).toEqual({ lat: TEMPLO.lat + 0.018, lng: TEMPLO.lng })
+    definirPerfilDemo('lider')
+    const doLider = await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate)
+    expect(doLider.itens.find((i) => i.vinculoId === 'vinculo-demo-diego')?.ponto).not.toBeNull()
+    definirPerfilDemo('consulta')
+    const daConsulta = await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate)
+    expect(daConsulta.itens).toHaveLength(2)
+    expect(daConsulta.itens.every((i) => i.ponto === null)).toBe(true)
+    expect(JSON.stringify(daConsulta)).not.toContain('-26.')
+  })
+
+  it('o local exato só vale para os perfis que a regra da igreja lista', async () => {
+    await prepararForaDoLocal()
+    definirPerfilDemo('admin')
+    await dadosDemo.salvarRegras(IGREJA_DEMO.id, { ...(await dadosDemo.lerRegras(IGREJA_DEMO.id)), localExatoPara: ['admin'] })
+    expect((await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate)).itens.some((i) => i.ponto !== null)).toBe(true)
+    definirPerfilDemo('lider')
+    expect((await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate)).itens.every((i) => i.ponto === null)).toBe(true)
+  })
+
+  it('líder só lê o próprio ministério; o período é [de, ate)', async () => {
+    await prepararForaDoLocal()
+    definirPerfilDemo('lider')
+    expect((await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate)).itens.map((i) => i.ministerioId)).toEqual(['ministerio-louvor'])
+    definirPerfilDemo('admin')
+    expect((await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, dia)).itens).toHaveLength(0)
+    expect((await dadosDemo.listarPresenca(IGREJA_DEMO.id, dia, ate)).itens).toHaveLength(2)
+  })
+
+  it('sem registros (relatório) não traz horário, distância nem ponto', async () => {
+    await prepararForaDoLocal()
+    definirPerfilDemo('admin')
+    const { itens } = await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate, { registros: false })
+    expect(itens.every((i) => i.ponto === null && i.distanciaM === null && i.entradaEm === null)).toBe(true)
+  })
+
+  it('a assinatura avisa quando um check-in acontece e para depois de cancelada', async () => {
+    let avisos = 0
+    const cancelar = dadosDemo.assinarItens(IGREJA_DEMO.id, () => avisos++)
+    await prepararForaDoLocal()
+    expect(avisos).toBeGreaterThan(0)
+    cancelar()
+    const antes = avisos
+    definirPerfilDemo('admin')
+    await dadosDemo.criarEvento(IGREJA_DEMO.id, 'Outro')
+    const { itens } = await dadosDemo.listarMinhasEscalas(IGREJA_DEMO.id, 'vinculo-demo-diego', new Date(0))
+    definirPerfilDemo('voluntario')
+    await dadosDemo.fazerCheckin(itens[0].id, { ...TEMPLO, precisaoM: 10 })
+    expect(avisos).toBe(antes)
+  })
+})
