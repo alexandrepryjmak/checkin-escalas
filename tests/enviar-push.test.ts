@@ -1,0 +1,38 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+const { enviar, definir } = vi.hoisted(() => ({ enviar: vi.fn(), definir: vi.fn() }))
+vi.mock('web-push', () => ({ sendNotification: enviar, setVapidDetails: definir }))
+
+import { criarEnviarPush } from '../src/servidor/enviarPush'
+
+const inscricao = { endpoint: 'https://push.exemplo.com/a', chaves: { p256dh: 'p', auth: 'a' } }
+
+beforeEach(() => {
+  enviar.mockReset()
+  definir.mockReset()
+  vi.stubEnv('VAPID_SUBJECT', 'mailto:contato@exemplo.com')
+  vi.stubEnv('VAPID_PUBLIC_KEY', 'pub')
+  vi.stubEnv('VAPID_PRIVATE_KEY', 'priv')
+})
+
+describe('criarEnviarPush (web-push)', () => {
+  it('configura o VAPID e envia a carga com as chaves da inscrição', async () => {
+    enviar.mockResolvedValue({ statusCode: 201 })
+    const r = await criarEnviarPush()(inscricao, '{"titulo":"x"}')
+    expect(r).toEqual({ ok: true })
+    expect(definir).toHaveBeenCalledWith('mailto:contato@exemplo.com', 'pub', 'priv')
+    expect(enviar).toHaveBeenCalledWith({ endpoint: inscricao.endpoint, keys: inscricao.chaves }, '{"titulo":"x"}', expect.objectContaining({ TTL: 900 }))
+  })
+  it('devolve o status do serviço de push quando ele recusa, sem lançar', async () => {
+    enviar.mockRejectedValue(Object.assign(new Error('gone'), { statusCode: 410 }))
+    expect(await criarEnviarPush()(inscricao, '{}')).toEqual({ ok: false, status: 410 })
+  })
+  it('falha de rede devolve status nulo', async () => {
+    enviar.mockRejectedValue(new Error('ECONNREFUSED'))
+    expect(await criarEnviarPush()(inscricao, '{}')).toEqual({ ok: false, status: null })
+  })
+  it('sem as variáveis VAPID falha ao montar, com mensagem clara', () => {
+    vi.stubEnv('VAPID_PRIVATE_KEY', '')
+    expect(() => criarEnviarPush()).toThrow('VAPID_PRIVATE_KEY')
+  })
+})

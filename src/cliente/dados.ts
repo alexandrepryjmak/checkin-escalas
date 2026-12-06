@@ -1,0 +1,116 @@
+import { createContext, createElement, useContext, type ReactNode } from 'react'
+import type { EntradaLog, Local, Ministerio, NovaPessoa, NovoLocal, Pessoa, ResultadoImportacao } from '../shared/gestao'
+import type { Evento, ItemEscala, NovoItemEscala, ResultadoCriacao } from '../shared/escala'
+import type { Regras } from '../shared/regras'
+import type { RespostaEntrada, RespostaSaida } from '../shared/checkinApi'
+import type { MinhaEscala, MinhasEscalas } from '../shared/minhasEscalas'
+import type { OpcoesPresenca, PresencaPeriodo } from '../shared/painel'
+import type { Leitura } from './localizacao'
+import type { Vinculo } from '../shared/tipos'
+import { MODO_DEMO } from './demo'
+import { dadosDemo } from './dadosDemo'
+import { dadosSupabase } from './dadosSupabase'
+
+export type DadosSessao = { vinculos: Vinculo[]; dono: boolean }
+
+/**
+ * Porta de dados do app. As telas só conhecem esta interface:
+ * dadosSupabase é a real, dadosDemo guarda tudo em memória.
+ */
+export interface Dados {
+  /** Vínculos da sessão (já ligados pelo e-mail) e se a pessoa é dona da plataforma. */
+  carregarSessao(): Promise<DadosSessao>
+  /** Há aceite da versão atual do termo, não revogado, nesta igreja? */
+  termoAceito(igrejaId: string): Promise<boolean>
+  aceitarTermo(igrejaId: string): Promise<void>
+  revogarTermo(igrejaId: string): Promise<void>
+  /** O aceite vigente (versão atual, não revogado) e quando foi feito; nulo se não houver. */
+  lerAceiteTermo(igrejaId: string): Promise<{ versao: string; aceitoEm: Date } | null>
+
+  // ---- Check-in da própria pessoa (qualquer perfil pode ser escalado) ----
+  /** Meus itens que terminam em `desde` ou depois, do mais cedo ao mais tarde, com fuso e regras da igreja. */
+  listarMinhasEscalas(igrejaId: string, vinculoId: string, desde: Date): Promise<MinhasEscalas>
+  /** Meus itens que terminaram antes de `ate`, do mais recente ao mais antigo. Sem coordenadas. */
+  listarMeuHistorico(igrejaId: string, vinculoId: string, ate: Date): Promise<{ fuso: string; itens: MinhaEscala[] }>
+  /** Só o servidor grava: chama a função de check-in. Falha com ErroCheckin. */
+  fazerCheckin(itemId: string, leitura: Leitura): Promise<RespostaEntrada>
+  /** Check-out não usa localização. Falha com ErroCheckin. */
+  fazerCheckout(itemId: string): Promise<RespostaSaida>
+
+  // ---- Avisos no celular (Web Push) ----
+  /** Grava o aparelho no nome de quem está logado; se outra pessoa o tinha, ele passa para esta. */
+  salvarInscricaoPush(endpoint: string, chaves: { p256dh: string; auth: string }): Promise<void>
+  /** Remove só o aparelho da própria pessoa. */
+  removerInscricaoPush(endpoint: string): Promise<void>
+
+  // ---- Configurações da igreja (só o administrador; o banco também recusa os demais) ----
+  listarLocais(igrejaId: string): Promise<Local[]>
+  criarLocal(igrejaId: string, local: NovoLocal): Promise<Local>
+  atualizarLocal(id: string, local: NovoLocal): Promise<void>
+  /** Falha com mensagem clara se o local já está em alguma escala. */
+  excluirLocal(id: string): Promise<void>
+
+  listarMinisterios(igrejaId: string): Promise<Ministerio[]>
+  /** Lança MinisterioJaExiste quando o nome já existe na igreja. */
+  criarMinisterio(igrejaId: string, nome: string): Promise<Ministerio>
+  renomearMinisterio(id: string, nome: string): Promise<void>
+
+  listarPessoas(igrejaId: string): Promise<Pessoa[]>
+  /** Lança EmailJaCadastrado quando o e-mail já existe na igreja. */
+  criarPessoa(igrejaId: string, pessoa: NovaPessoa): Promise<Pessoa>
+  /** Lança EmailJaCadastrado quando o novo e-mail é de outra pessoa da igreja. */
+  atualizarPessoa(igrejaId: string, id: string, pessoa: NovaPessoa): Promise<void>
+  /** Desativar mantém o histórico: só marca ativo = false, nunca apaga. */
+  desativarPessoa(id: string): Promise<void>
+  /**
+   * Importação, tudo ou nada: cria os ministérios que faltam (nome sem diferenciar caixa e espaços) e as
+   * pessoas como voluntário, pula e-mails já cadastrados e devolve as contagens.
+   */
+  importarPessoas(igrejaId: string, linhas: { nome: string; email: string; ministerio: string }[]): Promise<ResultadoImportacao>
+
+  lerRegras(igrejaId: string): Promise<Regras>
+  salvarRegras(igrejaId: string, regras: Regras): Promise<void>
+
+  // ---- Escalas (admin: todos os ministérios; líder: só os que lidera; o banco também decide) ----
+  /** Fuso horário da igreja (nome IANA). */
+  lerFuso(igrejaId: string): Promise<string>
+  listarEventos(igrejaId: string): Promise<Evento[]>
+  /** Administrador e líder criam. */
+  criarEvento(igrejaId: string, nome: string): Promise<Evento>
+  /** Só o administrador. */
+  renomearEvento(id: string, nome: string): Promise<void>
+  /** Só o administrador; apaga também as escalas do evento. */
+  excluirEvento(id: string): Promise<void>
+  /** Itens que ainda não terminaram em `desde` (fim >= desde), do mais cedo ao mais tarde. */
+  listarItensEscala(igrejaId: string, desde: Date): Promise<ItemEscala[]>
+  /** Cria os itens numa transação só; quem já está escalado (mesmo evento, local e início) é pulado e contado. Nunca grava entrada nem saída. */
+  criarItensEscala(igrejaId: string, itens: NovoItemEscala[]): Promise<ResultadoCriacao>
+  removerItensEscala(ids: string[]): Promise<void>
+
+  // ---- Painel de presença e relatório (admin: toda a igreja; líder: só os ministérios que lidera; consulta: toda a igreja, só leitura) ----
+  /**
+   * Itens com início em [de, ate), do mais cedo ao mais tarde, com fuso e regras da igreja. Com `registros`
+   * (o padrão), traz horários, distância e o ponto de quem está fora do local, lido só pela visão
+   * registros_visiveis: o ponto vem nulo quando o banco não deixa o perfil ver. Com `ministerioIds`, a consulta já pede só esses ministérios. Pagina em vez de cortar.
+   */
+  listarPresenca(igrejaId: string, de: Date, ate: Date, opcoes?: OpcoesPresenca): Promise<PresencaPeriodo>
+  /** Avisa quando algum item de escala da igreja muda (tempo real). Devolve a função que cancela a assinatura. */
+  assinarItens(igrejaId: string, aoMudar: () => void): () => void
+
+  listarLog(igrejaId: string): Promise<EntradaLog[]>
+  /** Acrescenta uma linha ao registro de ações. Nunca recebe localização nem e-mail de terceiros. */
+  registrarAcao(igrejaId: string, acao: string, alvo: string): Promise<void>
+}
+
+const ContextoDados = createContext<Dados | null>(null)
+
+export function ProvedorDados({ dados, children }: { dados?: Dados; children: ReactNode }) {
+  const valor = dados ?? (MODO_DEMO ? dadosDemo : dadosSupabase)
+  return createElement(ContextoDados.Provider, { value: valor }, children)
+}
+
+export function usarDados(): Dados {
+  const dados = useContext(ContextoDados)
+  if (!dados) throw new Error('usarDados fora do ProvedorDados')
+  return dados
+}

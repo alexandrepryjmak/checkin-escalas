@@ -1,0 +1,50 @@
+/// <reference types="vitest/config" />
+import { defineConfig, loadEnv } from 'vite'
+import react from '@vitejs/plugin-react'
+import { VitePWA } from 'vite-plugin-pwa'
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), 'VITE_')
+  const nome = env.VITE_NOME_APP || 'Check-in de Escalas'
+  return {
+    plugins: [
+      react(),
+      // service worker próprio (src/sw.ts): a lista de arquivos do build entra em self.__WB_MANIFEST
+      VitePWA({
+        strategies: 'injectManifest',
+        srcDir: 'src',
+        filename: 'sw.ts',
+        injectRegister: false,
+        manifestFilename: 'manifest.webmanifest',
+        includeAssets: ['icons/apple-touch-icon.png'],
+        // a área do administrador (planilhas, mapa) é pesada e só carrega sob demanda: fora do cache do celular
+        injectManifest: {
+          globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'],
+          globIgnores: ['**/exceljs*', '**/Configuracoes-*', '**/Escalas-*'],
+        },
+        manifest: {
+          name: nome,
+          short_name: nome.length > 12 ? 'Check-in' : nome,
+          description: 'Check-in e check-out de voluntários nas escalas.',
+          lang: 'pt-BR',
+          dir: 'ltr',
+          display: 'standalone',
+          start_url: '/',
+          scope: '/',
+          theme_color: '#334155',
+          background_color: '#ffffff',
+          icons: [
+            { src: '/icons/icone-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+            { src: '/icons/icone-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+            { src: '/icons/icone-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          ],
+        },
+      }),
+    ],
+    server: { port: 5173, strictPort: true },
+    test: {
+      environment: 'jsdom',
+      include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
+    },
+  }
+})

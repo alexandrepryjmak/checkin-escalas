@@ -1,0 +1,57 @@
+import { janela } from './janela'
+import type { Regras } from './regras'
+import type { SituacaoEntrada, SituacaoSaida } from './tipos'
+
+/** Um item de escala visto pela própria pessoa escalada. Nunca traz coordenadas. */
+export type MinhaEscala = {
+  id: string
+  eventoNome: string
+  localNome: string
+  inicio: Date
+  fim: Date
+  entrada: SituacaoEntrada
+  saida: SituacaoSaida
+  /** Horário do último registro de entrada (presente, atrasado ou fora do local). */
+  entradaEm: Date | null
+  /** Horário do registro de saída. */
+  saidaEm: Date | null
+}
+
+export type MinhasEscalas = { fuso: string; regras: Regras; itens: MinhaEscala[] }
+
+/** Por quantas horas depois do fim o item continua em Início, para o check-out pelo aviso. */
+export const HORAS_DEPOIS_DO_FIM = 6
+
+export type EstadoEscala =
+  | { tipo: 'antes'; abre: Date }
+  | { tipo: 'aberta' }
+  | { tipo: 'fora_do_local'; janelaAberta: boolean }
+  | { tipo: 'sem_resposta' }
+  | { tipo: 'presente'; atrasado: boolean }
+
+/** O que a tela mostra para o item agora. Espelha as regras do servidor; quem decide é a função. */
+export function estadoDaEscala(item: Pick<MinhaEscala, 'inicio' | 'fim' | 'entrada'>, regras: Regras, agora: Date): EstadoEscala {
+  if (item.entrada === 'presente' || item.entrada === 'atrasado') return { tipo: 'presente', atrasado: item.entrada === 'atrasado' }
+  const j = janela(item.inicio, item.fim, regras)
+  const t = agora.getTime()
+  const aberta = t >= j.abre.getTime() && t <= j.fecha.getTime()
+  if (item.entrada === 'fora_do_local') return { tipo: 'fora_do_local', janelaAberta: aberta }
+  if (item.entrada === 'sem_resposta' || t > j.fecha.getTime()) return { tipo: 'sem_resposta' }
+  if (t < j.abre.getTime()) return { tipo: 'antes', abre: j.abre }
+  return { tipo: 'aberta' }
+}
+
+export const ROTULO_ENTRADA: Record<SituacaoEntrada, string> = {
+  aguardando: 'Aguardando',
+  presente: 'Presente',
+  atrasado: 'Presente com atraso',
+  fora_do_local: 'Fora do local',
+  sem_resposta: 'Sem resposta',
+}
+
+export const ROTULO_SAIDA: Record<SituacaoSaida, string> = {
+  aguardando: 'Saída aguardando',
+  confirmada: 'Saída confirmada',
+  encerrada_antes: 'Encerrada antes do fim',
+  nao_confirmada: 'Saída não confirmada',
+}
