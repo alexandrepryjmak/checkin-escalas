@@ -1,12 +1,12 @@
 # Check-in de Escalas
 
-Aplicativo web de check-in de voluntários por localização, para igrejas. O líder abre o painel e vê quem chegou, quem atrasou, quem está em outro lugar e quem não respondeu. O piloto é na Transforme. As outras igrejas entram por convite do dono da plataforma.
+Aplicativo web para o voluntário confirmar que chegou ao local da escala, para igrejas. O voluntário toca em Cheguei e a equipe fica sabendo. O líder abre Quem já chegou e vê quem chegou, quem chegou depois do início, quem está a caminho e quem ainda não confirmou. O nome "Check-in de Escalas" é provisório e continua só como nome do produto: nas telas a pessoa lê chegada e saída. O piloto é na Transforme. As outras igrejas entram por convite do dono da plataforma.
 
 Stack: Vite, React 18, TypeScript, Supabase (esquema `checkin`) e Netlify. Somente planos gratuitos.
 
 ## Arquitetura
 
-O app é um PWA em React que fala direto com o Supabase para ler e para gravar o cadastro, com a segurança por linha do banco decidindo quem vê e altera o quê. As gravações de check-in e check-out passam por uma função Netlify (`netlify/functions/checkin.ts`), que confere o token do usuário e usa a chave de serviço, porque nenhum cliente grava em `registros`. O relógio dos avisos e a limpeza diária rodam dentro do banco, com `pg_cron`. Quando há aviso devido, o banco chama a função Netlify `enviar-avisos`, que manda a notificação com Web Push. As regras ficam em `src/shared` (usadas pelo app e pelo servidor), a lógica das funções em `src/servidor` e o banco em `supabase/migrations`. O projeto Supabase é compartilhado com outros apps, por isso tudo mora no esquema `checkin`.
+O app é um PWA em React que fala direto com o Supabase para ler e para gravar o cadastro, com a segurança por linha do banco decidindo quem vê e altera o quê. As gravações de chegada e saída passam por uma função Netlify (`netlify/functions/checkin.ts`), que confere o token do usuário e usa a chave de serviço, porque nenhum cliente grava em `registros`. O relógio dos avisos e a limpeza diária rodam dentro do banco, com `pg_cron`. Quando há aviso devido, o banco chama a função Netlify `enviar-avisos`, que manda a notificação com Web Push. As regras ficam em `src/shared` (usadas pelo app e pelo servidor), a lógica das funções em `src/servidor` e o banco em `supabase/migrations`. O projeto Supabase é compartilhado com outros apps, por isso tudo mora no esquema `checkin`.
 
 ## Rodar localmente
 
@@ -42,11 +42,11 @@ A tabela completa, com a origem de cada valor, está em `docs/publicacao.md`, pa
 
 ## Perfis
 
-Cinco perfis, com menus próprios: dono da plataforma, administrador da igreja, líder de ministério, consulta e voluntário. O login é só com conta Google, e o banco impõe isso: dono e vínculos são reconhecidos pelo e-mail da identidade Google (`checkin.email_google()`), nunca pelo e-mail do token, então uma conta de e-mail e senha do mesmo projeto não ganha acesso. A pessoa entra se o e-mail da conta estiver cadastrado em Pessoas de alguma igreja ativa. Ao entrar, `checkin.vincular_pessoa()` liga a conta ao cadastro. Quem tem vínculo em mais de uma igreja escolhe a igreja no app. Quem tem perfil de gestão também pode ser escalado: o item Minhas escalas, no menu de administrador, líder e consulta, abre a mesma tela de check-in do voluntário.
+Cinco perfis, com menus próprios: dono da plataforma, administrador da igreja, líder de ministério, consulta e voluntário. O login é só com conta Google, e o banco impõe isso: dono e vínculos são reconhecidos pelo e-mail da identidade Google (`checkin.email_google()`), nunca pelo e-mail do token, então uma conta de e-mail e senha do mesmo projeto não ganha acesso. A pessoa entra se o e-mail da conta estiver cadastrado em Pessoas de alguma igreja ativa. Ao entrar, `checkin.vincular_pessoa()` liga a conta ao cadastro. Quem tem vínculo em mais de uma igreja escolhe a igreja no app. Quem tem perfil de gestão também pode ser escalado: o item Minhas escalas, no menu de administrador, líder e consulta, abre a mesma tela de chegada do voluntário.
 
 - Voluntário: Início, Histórico e Perfil.
-- Líder: Painel, Escalas, Relatório e Minhas escalas. Vê só os ministérios que lidera.
-- Consulta: Painel e Relatório da igreja toda, sem edição, mais Minhas escalas.
+- Líder: Quem já chegou, Escalas, Participação e Minhas escalas. Vê só os ministérios que lidera.
+- Consulta: Quem já chegou e Participação da igreja toda, sem edição, mais Minhas escalas.
 - Administrador: tudo do líder para a igreja toda, mais Configurações.
 - Dono da plataforma: Igrejas e Números.
 
@@ -56,10 +56,10 @@ Igreja desativada não dá acesso a ninguém. Uma pessoa nunca é apagada pelo a
 
 Área do administrador, com seis seções.
 
-- Locais: nome, endereço, ponto no mapa (Leaflet com OpenStreetMap) e raio em metros. O padrão é 100.
+- Locais: nome, endereço, ponto no mapa (Leaflet com OpenStreetMap) e raio em metros. O padrão é 100. É a única tela do app com mapa.
 - Ministérios: nomes editáveis, únicos na igreja.
 - Pessoas: nome, e-mail Google, perfil e ministérios. Desativar mantém o histórico. Há importação de várias pessoas por planilha (exceljs), que pula e-mails já cadastrados.
-- Regras de check-in: aviso 10 minutos antes do início, janela abre 30 minutos antes, tolerância de atraso de 15 minutos, janela fecha 60 minutos depois, raio padrão de 100 metros, guarda de 12 meses e quem vê o local exato (administrador e líder por padrão). A regra de coletar a localização só no toque não é configurável.
+- Regras de chegada: aviso 10 minutos antes do início, o voluntário pode avisar a chegada a partir de 30 minutos antes, tolerância de 15 minutos para chegada no horário, confirmação aceita até 60 minutos depois do início, raio padrão de 100 metros, guarda de 12 meses e quem vê a distância aproximada de quem ainda não chegou (administrador e líder por padrão; no banco, a coluna `regras_igreja.local_exato_para`). A regra de ler a localização só no toque em Cheguei não é configurável.
 - Guarda de dados: prazo em meses.
 - Registro: quem cadastrou, alterou ou apagou o quê.
 
@@ -67,26 +67,26 @@ Igreja desativada não dá acesso a ninguém. Uma pessoa nunca é apagada pelo a
 
 Cada item liga uma pessoa a um local, com data, início e fim, dentro de um evento. A escala pode repetir toda semana por até 12 semanas e pode terminar no dia seguinte. A mesma pessoa pode ter vários itens no mesmo dia, em locais diferentes, mas o banco recusa o mesmo evento, local e início repetido para a mesma pessoa. O administrador escala qualquer pessoa. O líder escala só no ministério que lidera e só pessoas ligadas a ele.
 
-Escala que já começou não pode ser alterada nem apagada pelo app. Ela conta como iniciada quando a janela de check-in abre ou quando já há presença. Evento com histórico também não pode ser apagado.
+Escala que já começou não pode ser alterada nem apagada pelo app. Ela conta como iniciada quando o botão Cheguei passa a aparecer ou quando já há chegada registrada. Evento com histórico também não pode ser apagado.
 
-## Check-in
+## Chegada e saída
 
-O voluntário vê as próprias escalas em Início. Na janela de check-in, toca em Fazer check-in e o app lê a localização uma vez. A leitura vai à função `checkin`, que decide:
+O voluntário vê as próprias escalas em Início. Na janela de chegada, toca em Cheguei e o app lê a localização uma vez. A leitura vai à função `checkin`, que calcula a distância até o local, decide e descarta a leitura:
 
-- Dentro do raio, até o fim da tolerância: presente. Depois da tolerância: atrasado. A imprecisão da leitura, até 150 metros, é descontada a favor do voluntário.
-- Fora do raio: fora do local, com as coordenadas daquele instante. O voluntário pode tentar de novo ao chegar, enquanto a janela estiver aberta.
-- Sem toque até o fechamento da janela: sem resposta.
-- Check-out: o aviso na hora do fim leva ao botão Encerrar, que também pode ser tocado antes do fim (encerrada antes). Sem toque, até uma hora depois do fim: não confirmado.
+- Dentro do raio, até o fim da tolerância: chegou (no banco, `presente`). Depois da tolerância: chegou depois do início (`atrasado`). A imprecisão da leitura, até 150 metros, é descontada a favor do voluntário. Fica guardada a distância em metros inteiros.
+- Fora do raio: a caminho (`fora_do_local`). Fica guardada só a distância arredondada aos 100 metros, no mínimo 100. O voluntário pode tocar de novo ao chegar, enquanto a janela estiver aberta.
+- Sem confirmação até o fechamento da janela: sem confirmação (`sem_resposta`). Quem estava a caminho e não tocou de novo também aparece como sem confirmação depois que a janela fecha.
+- Saída: o aviso na hora do fim leva ao botão Estou saindo, que também pode ser tocado antes do fim (saiu antes do fim, `encerrada_antes`). Sem toque, até uma hora depois do fim: saída sem confirmação (`nao_confirmada`).
 
-Regras do servidor: o termo de consentimento vigente é exigido só no check-in. O check-out não lê localização e funciona mesmo depois de revogar o termo. Dois toques seguidos ou em dois aparelhos geram um registro só, pela gravação atômica em `registrar_entrada` e `registrar_saida`. O app não oferece check-out por detecção de saída do raio, porque isso exigiria uma segunda leitura de localização. Localização negada mostra as instruções para Android (Chrome) e iPhone (Safari).
+Regras do servidor: o termo de consentimento vigente é exigido só para avisar a chegada. Estou saindo não lê localização e funciona mesmo depois de revogar o termo. Dois toques seguidos ou em dois aparelhos geram um registro só, pela gravação atômica em `registrar_entrada` e `registrar_saida`. O app não oferece saída por detecção de saída do raio, porque isso exigiria uma segunda leitura de localização. Localização negada mostra as instruções para Android (Chrome) e iPhone (Safari).
 
 ## Avisos
 
-O celular avisa o voluntário quando a janela de check-in abre e na hora do check-out. Tudo cabe nos planos gratuitos.
+O celular avisa o voluntário antes do início da escala ("Sua escala começa em N minutos", com a antecedência da igreja; "Sua escala está começando" quando o aviso sai atrasado) e na hora do fim ("Sua escala terminou"). Tudo cabe nos planos gratuitos.
 
 ### Como funciona
 
-1. O relógio mora no banco. O `pg_cron` roda `checkin.tique_avisos()` a cada minuto (migração `0007_avisos.sql`). Essa função vira as situações vencidas (entrada sem resposta fica `sem_resposta` quando a janela fecha e saída sem confirmação fica `nao_confirmada` uma hora depois do fim) e consulta `checkin.avisos_a_enviar()`.
+1. O relógio mora no banco. O `pg_cron` roda `checkin.tique_avisos()` a cada minuto (migração `0007_avisos.sql`). Essa função vira as situações vencidas (entrada sem confirmação fica `sem_resposta` quando a janela fecha e saída sem confirmação fica `nao_confirmada` uma hora depois do fim) e consulta `checkin.avisos_a_enviar()`.
 2. Só se há aviso devido, o banco chama uma vez, com `pg_net`, a função Netlify `enviar-avisos`, mandando o segredo no cabeçalho `x-avisos-segredo`. Sem aviso devido, a Netlify não é acionada.
 3. A função (`netlify/functions/enviar-avisos.ts`, lógica em `src/servidor/avisos.ts`) confere o segredo e pede ao banco a lista de avisos devidos. Carrega os detalhes em lotes de 100, reivindica cada aviso no banco (nunca sai duas vezes, mesmo com duas chamadas ao mesmo tempo) e envia a notificação a todos os aparelhos da pessoa com a biblioteca `web-push`. Aparelho que responde 404 ou 410 é apagado. A resposta traz só `{ enviados, falhas, inscricoes_removidas }`.
 4. O app (`src/sw.ts`, `src/cliente/avisos.ts`) é um PWA. O service worker mostra a notificação e, ao tocar, abre o app em `/?item=<id>&acao=entrada` ou `saida`. A permissão de notificação só é pedida quando a pessoa toca em Ativar avisos (Perfil ou cartão em Início), nunca ao abrir a página. No iPhone o aviso só chega com o app instalado na tela inicial (iOS 16.4 ou mais novo).
@@ -146,21 +146,21 @@ export const config = { schedule: '*/5 * * * *' }
 
 As situações vencidas também precisam de relógio. Rode `grant execute on function checkin.virar_situacoes(timestamptz) to service_role;` e chame `virar_situacoes` pelo mesmo agendador com a chave de serviço (`rpc` no esquema `checkin`).
 
-Aviso de custo: no plano gratuito da Netlify (por créditos), uma função a cada minuto são cerca de 43.200 execuções por mês e divide os créditos com o tráfego do site. Por isso o caminho recomendado é o `pg_cron`, que chama a função só quando há aviso. Com a alternativa, prefira intervalos de 5 minutos ou mais e confira o consumo no painel. O aviso de entrada tolera atraso, pois vale até o fechamento da janela. O de saída vale até 59 minutos depois do fim.
+Aviso de custo: no plano gratuito da Netlify (por créditos), uma função a cada minuto são cerca de 43.200 execuções por mês e divide os créditos com o tráfego do site. Por isso o caminho recomendado é o `pg_cron`, que chama a função só quando há aviso. Com a alternativa, prefira intervalos de 5 minutos ou mais e confira o consumo no painel da Netlify. O aviso de chegada tolera atraso, pois vale até o fechamento da janela. O de saída vale até 59 minutos depois do fim.
 
 ### A conferir (não dá para testar sem aparelho real)
 
 Não dá para testar sem celular de verdade a entrega real de push (serviço do Google ou da Apple). O roteiro está em `docs/roteiro-piloto.md`. Ficam a conferir: entrega real do aviso no Android e no iPhone instalado, toque no aviso abrindo a escala certa, `pg_cron` e `pg_net` no projeto real, a duração da função `enviar-avisos` e a fila `net.http_request_queue` fechada aos papéis de cliente (guia `docs/publicacao.md`, passo 12).
 
-## Painel e relatório
+## Quem já chegou e Participação
 
-Painel: o líder, a consulta e o administrador escolhem uma data e, havendo mais de uma ocorrência no dia, a ocorrência. Veem os contadores (presentes, atrasados, fora do local, sem resposta, aguardando) e a lista agrupada por ministério, com a situação em palavras, e não só em cor. O painel se atualiza sozinho: assina o Supabase Realtime em `itens_escala` e também consulta o banco a cada 30 segundos, então o Realtime é um ganho e não uma exigência. Líder e administrador veem "ver no mapa" na linha de quem está fora do local, com a distância até o local. A consulta nunca vê o mapa nem coordenadas.
+Quem já chegou (rota `/painel`): o líder, a consulta e o administrador escolhem uma data e, havendo mais de uma ocorrência no dia, a ocorrência. Veem os contadores (Chegaram, Chegaram depois do início, A caminho, Sem confirmação, Aguardando) e a lista agrupada por ministério, com a situação sempre em palavras. Quem chegou, no horário ou depois, tem o marcador verde; os demais, o cinza. Não há vermelho nem mapa. A tela se atualiza sozinha: assina o Supabase Realtime em `itens_escala` e também consulta o banco a cada 30 segundos, então o Realtime é um ganho e não uma exigência. De quem está a caminho, o administrador e o líder do ministério (se a igreja permitir em Regras de chegada) leem "a cerca de 300 m do local" ou "a cerca de 2,4 km do local". A consulta lê só "a caminho".
 
-Relatório: período (padrão, 30 dias), ministério e pessoa filtram a tabela de presença por pessoa e o detalhe das escalas. Exporta em Excel (exceljs, carregado só quando se exporta), sem coordenadas. As leituras do relatório e do painel são feitas em páginas de 1000 linhas e supõem que o `max_rows` do PostgREST seja 1000 ou mais (guia `docs/publicacao.md`, passo 12). O líder só vê os ministérios que lidera, no painel e no relatório.
+Participação (rota `/relatorio`): período (padrão, 30 dias), ministério e pessoa filtram a tabela por pessoa (Escalas, Chegadas, Depois do início, Sem confirmação, sem percentual) e o detalhe das escalas. Exporta em Excel (exceljs, carregado só quando se exporta), com as planilhas Resumo e Detalhe, sem coordenadas, sem distância e sem e-mails. As leituras são feitas em páginas de 1000 linhas e supõem que o `max_rows` do PostgREST seja 1000 ou mais (guia `docs/publicacao.md`, passo 12). O líder só vê os ministérios que lidera, nas duas telas.
 
 ## Dono da plataforma
 
-Cria igrejas (nome, cidade, fuso e e-mail do administrador), ativa e desativa, e convida outro administrador quando o e-mail foi digitado errado. Em Números vê só contagens por igreja: pessoas ativas, escalas e check-ins dos últimos 30 dias. No app não lê pessoas, escalas, registros nem localização, e o único e-mail que conhece é o que ele mesmo digitou.
+Cria igrejas (nome, cidade, fuso e e-mail do administrador), ativa e desativa, e convida outro administrador quando o e-mail foi digitado errado. Em Números vê só contagens por igreja: pessoas ativas, escalas e chegadas dos últimos 30 dias. No app não lê pessoas, escalas, registros nem localização, e o único e-mail que conhece é o que ele mesmo digitou.
 
 O e-mail do dono nunca pode ser membro de uma igreja. O banco recusa esse e-mail ao criar a igreja e ao convidar administrador, e `vincular_pessoa` não liga vínculo a ele. Quem é dono precisa de outra conta Google para administrar a própria igreja. Todo administrador que o dono acrescenta fica registrado no Registro da igreja.
 
@@ -206,15 +206,15 @@ A função não é executável por `anon` nem por `authenticated`. Só o dono do
 
 O que o código faz, sem promessas além disso.
 
-- Quando a localização é lida: só no toque em Fazer check-in, dentro da janela da escala. Não há leitura em segundo plano, ao abrir o app nem no check-out.
-- O que é enviado: a leitura (latitude, longitude e precisão) vai à função `checkin` a cada toque de entrada. A função calcula a distância e não escreve coordenadas em log.
-- O que é guardado: dentro do raio, só a situação, a hora e a distância aproximada até o local. As coordenadas exatas e a precisão são guardadas apenas quando a pessoa está fora do raio. O banco recusa coordenadas em qualquer outra situação.
-- Quem vê as coordenadas: o administrador da igreja e o líder do ministério do item, na medida do que a igreja permitir em Regras (padrão: os dois). A consulta e o próprio voluntário não as veem no app, e os clientes não leem as colunas `lat` e `lng` direto da tabela. O dono da plataforma também não.
+- Quando a localização é lida: só no toque em Cheguei, dentro da janela da escala. Não há leitura em segundo plano, ao abrir o app nem em Estou saindo.
+- O que é enviado: a leitura (latitude, longitude e precisão) vai à função `checkin` a cada toque em Cheguei. A função calcula a distância, descarta a leitura e não a escreve em log.
+- O que é guardado: a situação, a hora e a distância até o local. Dentro do raio, em metros inteiros; fora dele, arredondada aos 100 metros. Nenhuma coordenada é guardada: a tabela `checkin.registros` não tem colunas de coordenadas (migração `0012_chegada.sql`).
+- Quem vê a distância de quem ainda não chegou: o administrador da igreja e o líder do ministério do item, na medida do que a igreja permitir em Regras de chegada (padrão: os dois). A consulta e o próprio voluntário não a veem, porque a visão `registros_visiveis` a devolve nula e os clientes não leem a coluna `distancia_m` direto da tabela. O dono da plataforma também não.
 - O dono da plataforma vê só contagens e a lista de igrejas. Não vê pessoas, escalas, registros nem localização.
 - Por quanto tempo: o prazo de guarda da igreja, 12 meses por padrão. Todo dia às 06:00 UTC o banco apaga registros e escalas que terminaram antes do prazo, além de eventos antigos sem escala e do registro de ações antigo.
-- Consentimento: antes do primeiro check-in o voluntário aceita um termo, com data e versão registradas. Pode revogar no Perfil. A revogação bloqueia novos check-ins e mantém o histórico até o fim do prazo de guarda. Recusar não gera punição.
-- Mapa: o mapa do painel do líder e o do cadastro de locais carregam as imagens do OpenStreetMap (`tile.openstreetmap.org`). Esse serviço recebe pedidos que revelam a região aproximada do ponto mostrado e o endereço de rede de quem abre o mapa, mas não recebe o nome da pessoa.
-- Quem administra o projeto Supabase tem acesso técnico ao banco, inclusive às coordenadas guardadas. Isso é um compromisso de organização, e precisa constar na política de privacidade da plataforma.
+- Consentimento: antes de avisar a primeira chegada o voluntário aceita um termo, com data e versão registradas. Pode revogar no Perfil. A revogação bloqueia novos avisos de chegada e mantém o histórico até o fim do prazo de guarda. Recusar não gera punição.
+- Mapa: só a tela Locais, do administrador, tem mapa. Ela carrega as imagens do OpenStreetMap (`tile.openstreetmap.org`) para marcar o ponto do local. Esse serviço recebe a região do local mostrado e o endereço de rede de quem abre a tela, e nenhum dado de voluntário.
+- Quem administra o projeto Supabase tem acesso técnico ao banco (situações, horários e distâncias; não há coordenadas de voluntários). Isso é um compromisso de organização, e precisa constar na política de privacidade da plataforma.
 - O texto do termo ainda está em validação jurídica (ver `docs/publicacao.md`, passo 12, item 9).
 
 ## Custo no Netlify (conferido em 2026-12-05)

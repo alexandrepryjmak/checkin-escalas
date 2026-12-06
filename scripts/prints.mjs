@@ -24,13 +24,21 @@ mkdirSync(SAIDA, { recursive: true })
 
 const servidor = await createServer({ root: RAIZ, server: { port: PORTA, strictPort: true }, logLevel: 'error' })
 await servidor.listen()
-const navegador = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROME_PATH || undefined })
+// idioma pt-BR também no navegador: os campos de data e hora mostram dd/mm/aaaa e 18:00
+const navegador = await chromium.launch({
+  executablePath: process.env.PLAYWRIGHT_CHROME_PATH || undefined,
+  args: ['--lang=pt-BR'],
+  // no Linux o Chrome lê o idioma da interface (e o formato dos campos de data e hora) destas variáveis
+  env: { ...process.env, LANG: 'pt_BR.UTF-8', LANGUAGE: 'pt_BR' },
+})
 
 async function novaPagina(viewport, geo) {
   const contexto = await navegador.newContext({
     viewport,
     deviceScaleFactor: viewport.width < 600 ? 1.5 : 1,
+    // datas em dd/mm/aaaa e horas de Brasília, como o voluntário vê
     locale: 'pt-BR',
+    timezoneId: 'America/Sao_Paulo',
     ...(geo ? { geolocation: geo, permissions: ['geolocation'] } : {}),
   })
   const page = await contexto.newPage()
@@ -83,7 +91,7 @@ async function voluntario(geo) {
 }
 
 try {
-  // Voluntário no raio: termo, janela aberta, presença confirmada, Perfil
+  // Voluntário no local: termo, botão Cheguei, chegada confirmada, Perfil
   {
     const { page, contexto } = await voluntario(TEMPLO)
     await page.getByRole('button', { name: 'Aceitar o termo' }).waitFor()
@@ -91,14 +99,14 @@ try {
     await salvar(page, 'voluntario-1-termo')
     await page.getByRole('button', { name: 'Aceitar o termo' }).click()
     await page.clock.fastForward('01:45:00')
-    const botao = page.getByRole('button', { name: 'Fazer check-in' })
+    const botao = page.getByRole('button', { name: 'Cheguei' })
     await botao.waitFor()
     await aguardar(page)
     await salvar(page, 'voluntario-2-inicio-janela-aberta')
     await botao.click()
-    await page.getByText('Presença confirmada às 17:45').waitFor()
+    await page.getByText('Chegada confirmada às 17:45').waitFor()
     await aguardar(page)
-    await salvar(page, 'voluntario-3-presenca-confirmada')
+    await salvar(page, 'voluntario-3-chegada-confirmada')
     await menu(page, 'Perfil')
     await page.getByRole('heading', { name: 'Perfil', exact: true }).waitFor()
     await aguardar(page)
@@ -106,19 +114,19 @@ try {
     await contexto.close()
   }
 
-  // Voluntário longe do local: mensagem de fora do raio
+  // Voluntário que ainda não chegou ao local
   {
     const { page, contexto } = await voluntario(LONGE)
     await page.getByRole('button', { name: 'Aceitar o termo' }).click()
     await page.clock.fastForward('01:40:00')
-    await page.getByRole('button', { name: 'Fazer check-in' }).click()
-    await page.getByText('Você está fora do local. Tente de novo ao chegar.').waitFor()
+    await page.getByRole('button', { name: 'Cheguei' }).click()
+    await page.getByText('Parece que você ainda não está no local. Toque em Cheguei quando chegar.').waitFor()
     await aguardar(page)
-    await salvar(page, 'voluntario-4-fora-do-local')
+    await salvar(page, 'voluntario-4-ainda-nao-chegou')
     await contexto.close()
   }
 
-  // Gestão: Pessoas, Regras, Escalas, Painel do líder, Relatório
+  // Gestão: Pessoas, Regras de chegada, Escalas, Quem já chegou (líder), Participação
   {
     const { page, contexto } = await novaPagina(MESA)
     await menu(page, 'Configurações')
@@ -132,10 +140,10 @@ try {
     await page.getByRole('row').filter({ hasText: 'Gabriela Alves' }).waitFor()
     await aguardar(page)
     await salvar(page, 'gestao-1-configuracoes-pessoas')
-    await sub('Regras de check-in')
-    await page.getByRole('heading', { name: /Regras/ }).first().waitFor()
+    await sub('Regras de chegada')
+    await page.getByRole('heading', { name: 'Regras de chegada' }).waitFor()
     await aguardar(page)
-    await salvar(page, 'gestao-2-configuracoes-regras')
+    await salvar(page, 'gestao-2-regras-de-chegada')
 
     await menu(page, 'Escalas')
     await preencherEscala(page, 'Louvor', ['Diego Rocha', 'Bruno Lima', 'Gabriela Alves'])
@@ -145,7 +153,7 @@ try {
     await page.getByRole('status').filter({ hasText: 'Escala criada' }).waitFor()
     await criarEscala(page, 'Recepção', ['Elisa Martins'])
 
-    // 17h45 Diego chega, 17h50 Bruno tenta de longe, 18h20 Gabriela chega com atraso
+    // 17h45 Diego chega, 17h50 Bruno toca de longe, 18h20 Gabriela chega depois do início
     const toque = (nome, p) => page.evaluate(([n, la, ln]) => window.__demo.checkin(n, la, ln), [nome, p.latitude, p.longitude])
     await page.clock.fastForward('01:45:00')
     await toque('Diego Rocha', TEMPLO)
@@ -153,20 +161,22 @@ try {
     await toque('Bruno Lima', LONGE)
     await page.clock.fastForward('00:30:00')
     await toque('Gabriela Alves', TEMPLO)
-    await page.clock.fastForward('00:45:00')
+    await page.clock.fastForward('00:20:00')
 
     await perfil(page, 'lider')
-    await menu(page, 'Painel')
-    await page.getByRole('heading', { name: 'Painel', exact: true }).waitFor()
-    await page.getByTestId('pessoa-linha').filter({ hasText: 'Bruno Lima' }).getByRole('button', { name: /ver no mapa/i }).waitFor()
+    await menu(page, 'Quem já chegou')
+    await page.getByRole('heading', { name: 'Quem já chegou', exact: true }).waitFor()
+    await page.getByTestId('pessoa-linha').filter({ hasText: 'Bruno Lima' }).getByText('a cerca de 2,0 km do local').waitFor()
     await aguardar(page)
-    await salvar(page, 'gestao-4-painel-do-lider')
+    await salvar(page, 'gestao-4-quem-ja-chegou')
 
+    // 19h05: a janela fechou; a participação já conta todos
+    await page.clock.fastForward('00:25:00')
     await perfil(page, 'admin')
-    await menu(page, 'Relatório')
-    await page.getByRole('table', { name: 'Presença por pessoa' }).waitFor()
+    await menu(page, 'Participação')
+    await page.getByRole('table', { name: 'Participação por pessoa' }).waitFor()
     await aguardar(page)
-    await salvar(page, 'gestao-5-relatorio')
+    await salvar(page, 'gestao-5-participacao')
     await contexto.close()
   }
 

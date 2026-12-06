@@ -16,7 +16,7 @@ O projeto é compartilhado com outros apps. Tudo deste app mora no esquema `chec
 
 ## 1. Aplicar as migrações
 
-As migrações são 10 arquivos na pasta `supabase/migrations/` do repositório, de `0001_esquema.sql` a `0010_guarda.sql`. Cada uma só pode rodar uma vez, na ordem.
+As migrações são 12 arquivos na pasta `supabase/migrations/` do repositório, de `0001_esquema.sql` a `0012_chegada.sql`. Cada uma só pode rodar uma vez, na ordem.
 
 Aviso: não rode a mesma migração duas vezes. A `0001` cria tipos e tabelas sem proteção contra repetição, então rodá-la de novo dá erro e pode deixar o esquema pela metade. Se uma migração falhar no meio, pare e não rode as seguintes. Anote o número do arquivo e a mensagem de erro e peça ajuda ao Claude antes de tentar de novo.
 
@@ -25,7 +25,7 @@ Pelo SQL Editor (caminho recomendado):
 1. Abra o projeto no Supabase e clique em SQL Editor, no menu da esquerda.
 2. Em outra aba, abra o arquivo `supabase/migrations/0001_esquema.sql` no GitHub e clique em Raw. Selecione tudo e copie.
 3. No SQL Editor, clique em New query, cole e clique em Run. O resultado esperado é "Success. No rows returned".
-4. Repita com `0002_seguranca.sql`, `0003_funcoes.sql` e assim por diante até `0010_guarda.sql`. Um arquivo por vez, uma consulta nova para cada um.
+4. Repita com `0002_seguranca.sql`, `0003_funcoes.sql` e assim por diante até `0012_chegada.sql`. Um arquivo por vez, uma consulta nova para cada um.
 
 Pelo Supabase CLI (para quem já usa): com o projeto ligado por `supabase link --project-ref <REF-DO-PROJETO>`, o comando `supabase db push` aplica as migrações pendentes. Como o projeto é compartilhado, o CLI pode reclamar de migrações de outros apps que ele não conhece. Se isso acontecer, volte ao SQL Editor. Este caminho não foi testado aqui.
 
@@ -72,7 +72,7 @@ Se o `pg_cron` ou o `pg_net` não puderem ser usados no seu plano, existe uma al
 
 ## 4. Conferir o dono das tabelas
 
-As funções do banco com `SECURITY DEFINER` e as tabelas do esquema precisam pertencer a um papel que passe por cima da segurança por linha. No Supabase esse papel é o `postgres`. Se o dono fosse outro, as funções de painel, avisos e limpeza leriam menos linhas do que deveriam.
+As funções do banco com `SECURITY DEFINER` e as tabelas do esquema precisam pertencer a um papel que passe por cima da segurança por linha. No Supabase esse papel é o `postgres`. Se o dono fosse outro, as funções de Quem já chegou, avisos e limpeza leriam menos linhas do que deveriam.
 
 No SQL Editor, rode:
 
@@ -93,9 +93,9 @@ select 'funcao', p.proname, pg_get_userbyid(p.proowner), r.rolbypassrls
 
 Como conferir: a coluna `dono` deve ser `postgres` em todas as linhas e `rolbypassrls` deve ser `true` em todas. Se alguma linha mostrar outro dono ou `false`, não siga para o piloto. Anote o resultado e fale com o Claude.
 
-## 5. Tempo real do painel
+## 5. Tempo real de Quem já chegou
 
-O painel do líder se atualiza na hora quando a tabela `checkin.itens_escala` está na publicação `supabase_realtime`. A migração 0008 faz isso sozinha. Se ela falhar, o painel continua funcionando, porque também consulta o banco a cada 30 segundos. Então isto é uma melhoria, não uma exigência.
+A tela Quem já chegou se atualiza na hora quando a tabela `checkin.itens_escala` está na publicação `supabase_realtime`. A migração 0008 faz isso sozinha. Se ela falhar, a tela continua funcionando, porque também consulta o banco a cada 30 segundos. Então isto é uma melhoria, não uma exigência.
 
 ```sql
 select schemaname, tablename from pg_publication_tables
@@ -251,7 +251,7 @@ O `status_code` 200 mostra que a função respondeu.
 1. Entre no site com a conta Google do dono da plataforma (passo 7). Abra Igrejas.
 2. Em Nova igreja, preencha: Nome da igreja `Transforme`, Cidade `São Francisco do Sul`, Fuso horário `America/Sao_Paulo` (já vem marcado) e E-mail do administrador, que deve ser a segunda conta Google, diferente da do dono. Clique em Criar igreja.
 3. Toque em Sair. Isso também desliga os avisos deste aparelho.
-4. Entre com a conta Google do administrador. O app liga o e-mail dela à igreja e abre com o menu Painel, Escalas, Relatório, Configurações e Minhas escalas.
+4. Entre com a conta Google do administrador. O app liga o e-mail dela à igreja e abre com o menu Quem já chegou, Escalas, Participação, Configurações e Minhas escalas.
 5. Em Configurações, Pessoas, corrija o nome da pessoa administradora (nasce com a parte do e-mail antes do arroba). Depois siga o roteiro do piloto, que começa cadastrando um local, um ministério e três pessoas de teste.
 
 Se o e-mail do administrador for o mesmo do dono, o app recusa com a mensagem "O dono da plataforma não pode ser administrador de uma igreja". É o comportamento esperado.
@@ -260,17 +260,19 @@ Como conferir: com a conta do administrador, o menu mostra Configurações. Com 
 
 ## 12. Conferir no ambiente real
 
-Os testes automáticos rodam com banco descartável e sem celular de verdade. Estes itens só dá para conferir no projeto real. Faça depois do roteiro do piloto ter gerado alguns check-ins. Marque cada um.
+Os testes automáticos rodam com banco descartável e sem celular de verdade. Estes itens só dá para conferir no projeto real. Faça depois do roteiro do piloto ter gerado algumas chegadas. Marque cada um.
 
-1. Linha de check-in dentro do raio sem coordenadas. No SQL Editor, que roda com o papel dono do banco e por isso lê a tabela direto:
+1. A tabela `checkin.registros` não tem colunas de coordenadas. No SQL Editor, que roda com o papel dono do banco e por isso lê a tabela direto:
 
 ```sql
-select tipo, situacao, distancia_m, lat, lng, precisao_m from checkin.registros order by em desc limit 10;
+select column_name from information_schema.columns
+ where table_schema = 'checkin' and table_name = 'registros' order by ordinal_position;
+select tipo, situacao, distancia_m from checkin.registros order by em desc limit 10;
 ```
 
-   Nas linhas `presente` e `atrasado`, `lat`, `lng` e `precisao_m` têm de ser nulos. Só a linha `fora_do_local` traz os três preenchidos. Nas linhas de saída, também nulos.
+   A primeira consulta deve devolver só `id`, `igreja_id`, `item_id`, `tipo`, `situacao`, `em`, `distancia_m` e `criado_em`. Na segunda, a linha `fora_do_local` (a caminho) traz a distância em múltiplos de 100, e as linhas de saída trazem a distância nula.
 
-2. Token vencido ou ausente recebe 401 da função de check-in. No terminal do computador:
+2. Token vencido ou ausente recebe 401 da função `checkin` (a que grava chegada e saída). No terminal do computador:
 
 ```
 curl -i -X POST https://<SEU-SITE>/.netlify/functions/checkin -H "Content-Type: application/json" -d '{"itemId":"x","tipo":"saida"}'
@@ -302,7 +304,7 @@ curl -i "https://<REF-DO-PROJETO>.supabase.co/rest/v1/igrejas?select=*" -H "apik
 
 5. Duração da função de avisos e consumo de créditos. Na Netlify, abra Logs, Functions, `enviar-avisos` e anote a duração das execuções (campo Duration). Depois abra a página de uso da conta (Usage and billing) e veja quantos créditos foram gastos no mês. O README, seção Custo no Netlify, explica a conta: 1 GB-hora custa 10 créditos. A duração real ainda não foi medida e é uma informação que o piloto deve trazer.
 
-6. Limite de linhas do PostgREST (Max rows). O Relatório e o Painel leem em páginas de 1000 linhas e assumem que o servidor entrega 1000 por pedido. Se o limite do projeto for menor, o app para na primeira página curta e mostra menos dados sem avisar. No Supabase, abra Project Settings, Data API e veja o campo Max rows. O valor padrão é 1000. Se estiver abaixo de 1000, mude para 1000 ou mais e salve. Como o projeto é compartilhado, aumentar o limite vale também para os outros apps.
+6. Limite de linhas do PostgREST (Max rows). Participação e Quem já chegou leem em páginas de 1000 linhas e assumem que o servidor entrega 1000 por pedido. Se o limite do projeto for menor, o app para na primeira página curta e mostra menos dados sem avisar. No Supabase, abra Project Settings, Data API e veja o campo Max rows. O valor padrão é 1000. Se estiver abaixo de 1000, mude para 1000 ou mais e salve. Como o projeto é compartilhado, aumentar o limite vale também para os outros apps.
 
 7. As rotinas rodam de verdade. Um dia depois da publicação:
 
@@ -316,6 +318,8 @@ select j.jobname, d.status, d.return_message, d.start_time
 
 8. Entrega real de aviso, instalação no iPhone, toque no aviso e abertura na escala certa. Isso é o roteiro do piloto, em `docs/roteiro-piloto.md`.
 
-9. Texto do termo. O texto está marcado como "em validação jurídica". Peça a revisão antes de entrar a segunda igreja. Mudar o texto exige mudar a versão do termo, e todos precisam aceitar de novo.
+9. Texto do termo. O texto está marcado como "em validação jurídica". Peça a revisão antes de entrar a segunda igreja. Mudar o texto exige mudar a versão do termo, e todos precisam aceitar de novo. O texto foi reescrito em 06/12/2026 (sem coordenadas guardadas, sem mapa para o líder) mantendo a versão `2026-12-v1`, porque ninguém o aceitou ainda em ambiente real.
 
-10. Quem administra o projeto Supabase tem acesso técnico ao banco, inclusive às coordenadas guardadas. Isso é um compromisso de organização, não de código. Escreva na política de privacidade quem tem esse acesso e para quê.
+10. Quem administra o projeto Supabase tem acesso técnico ao banco (situações, horários e distâncias; nenhuma coordenada de voluntário é guardada). Isso é um compromisso de organização, não de código. Escreva na política de privacidade quem tem esse acesso e para quê.
+
+11. Mapa e OpenStreetMap. O único mapa do app fica em Configurações, Locais, onde o administrador marca o ponto do local. Ele carrega as imagens do OpenStreetMap, que não recebe nenhum dado de voluntário. Confira que Quem já chegou não abre mapa.
