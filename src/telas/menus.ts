@@ -9,6 +9,8 @@ export const CAMINHO_CONFIGURACOES = '/configuracoes'
 export const CAMINHO_ESCALAS = '/escalas'
 export const CAMINHO_PAINEL = '/painel'
 export const CAMINHO_RELATORIO = '/relatorio'
+export const CAMINHO_IGREJAS = '/igrejas'
+export const CAMINHO_NUMEROS = '/numeros'
 const MINHAS_ESCALAS: ItemMenu = { rotulo: 'Minhas escalas', caminho: CAMINHO_MINHAS_ESCALAS }
 
 const POR_PERFIL: Record<Perfil, ItemMenu[]> = {
@@ -38,8 +40,8 @@ const POR_PERFIL: Record<Perfil, ItemMenu[]> = {
 }
 
 const DONO: ItemMenu[] = [
-  { rotulo: 'Igrejas', caminho: '/igrejas' },
-  { rotulo: 'Números', caminho: '/numeros' },
+  { rotulo: 'Igrejas', caminho: CAMINHO_IGREJAS },
+  { rotulo: 'Números', caminho: CAMINHO_NUMEROS },
 ]
 
 /** Menu do perfil da igreja ativa; o dono da plataforma soma os itens da plataforma. */

@@ -1,21 +1,31 @@
 import { test, expect, type Page } from '@playwright/test'
 
-// Conta as chamadas a Notification.requestPermission sem mudar o resultado do navegador.
-async function contarPedidosDePermissao(page: Page) {
+// O resultado de Notification.permission depende do navegador: o Chrome instalado começa em "default",
+// mas o Chromium headless do Playwright (o da CI) pode começar em "denied", e então o app mostra o cartão
+// de "negado", sem o botão. Para o teste valer igual nos dois, instala-se antes do app uma Notification
+// controlada: começa em "default", conta os pedidos e responde "granted" só quando alguém pede.
+async function instalarNotificacaoControlada(page: Page) {
   await page.addInitScript(() => {
     const w = window as unknown as { __pedidosPermissao: number }
     w.__pedidosPermissao = 0
-    const original = Notification.requestPermission.bind(Notification)
-    Notification.requestPermission = ((...args: Parameters<typeof original>) => {
-      w.__pedidosPermissao++
-      return original(...args)
-    }) as typeof Notification.requestPermission
+    let permissao: NotificationPermission = 'default'
+    class NotificacaoControlada {
+      static get permission(): NotificationPermission {
+        return permissao
+      }
+      static requestPermission(): Promise<NotificationPermission> {
+        w.__pedidosPermissao++
+        permissao = 'granted'
+        return Promise.resolve(permissao)
+      }
+    }
+    Object.defineProperty(window, 'Notification', { value: NotificacaoControlada, configurable: true, writable: true })
   })
 }
 const pedidos = (page: Page) => page.evaluate(() => (window as unknown as { __pedidosPermissao: number }).__pedidosPermissao)
 
 test('o cartão de avisos aparece em Início, a página não pede permissão ao carregar e só o toque pede', async ({ page }) => {
-  await contarPedidosDePermissao(page)
+  await instalarNotificacaoControlada(page)
   await page.goto('/?demo=1')
   await page.getByLabel('Perfil de demonstração').selectOption('voluntario')
   await expect(page.getByRole('heading', { name: 'Início', exact: true })).toBeVisible()
@@ -38,6 +48,7 @@ test('o cartão de avisos aparece em Início, a página não pede permissão ao 
 })
 
 test('o cartão pode ser dispensado e a tela Instalar abre pelo Perfil', async ({ page }) => {
+  await instalarNotificacaoControlada(page)
   await page.goto('/?demo=1')
   await page.getByLabel('Perfil de demonstração').selectOption('voluntario')
   const cartao = page.getByTestId('cartao-avisos')

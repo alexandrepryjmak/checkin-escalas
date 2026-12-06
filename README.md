@@ -109,6 +109,44 @@ Não dá para testar aqui a entrega real de push (serviço do Google ou da Apple
 5. Em `net._http_response` conferir o código 200 e, nos logs da função `enviar-avisos`, que não há dado pessoal.
 6. Entrar com outra pessoa no mesmo aparelho e confirmar que o aviso passa a ir só para ela.
 
+## Guarda de dados e rotinas agendadas
+
+A limpeza diária também mora no banco (migração `0010_guarda.sql`), sem função na Netlify: o `pg_cron` roda `checkin.limpar_registros()` todos os dias às 06:00 UTC (03:00 em Brasília). Para cada igreja, com a guarda em meses das regras (12 quando a igreja não gravou regras), a função apaga os registros e as escalas que terminaram antes do prazo, os eventos antigos que ficaram sem escala e o registro de ações antigo. Pessoas, aceites de termo, locais e ministérios nunca são apagados por ela. Igreja desativada também é limpa. A função devolve o total de linhas apagadas.
+
+### Conferir que as duas rotinas existem
+
+Depois de aplicar as migrações, no SQL Editor do Supabase (a extensão `pg_cron` precisa estar ativa, ver a seção Avisos):
+
+```sql
+select jobname, schedule from cron.job;
+```
+
+Devem aparecer duas linhas: `checkin-avisos` com `* * * * *` e `checkin-limpeza` com `0 6 * * *`. Para ver as últimas execuções:
+
+```sql
+select jobname, status, return_message, start_time
+  from cron.job_run_details d join cron.job j using (jobid)
+ order by start_time desc limit 10;
+```
+
+### Rodar a limpeza à mão
+
+No SQL Editor (que roda com o papel dono do banco):
+
+```sql
+select checkin.limpar_registros();
+```
+
+O resultado é quantas linhas foram apagadas; rodar de novo em seguida devolve 0. Dá para simular outra data, por exemplo ver o que seria apagado daqui a seis meses, dentro de uma transação que se desfaz:
+
+```sql
+begin;
+select checkin.limpar_registros(now() + interval '6 months');
+rollback;
+```
+
+A função não é executável por `anon` nem por `authenticated` (nenhum cliente a chama); só o dono do banco e a `service_role`. Se o `pg_cron` não estiver disponível, a migração segue sem agendar: chame a função de outro agendador com a chave de serviço (`rpc('limpar_registros')`) uma vez por dia.
+
 ## Custo no Netlify (conferido em 2026-12-05)
 
 Decisão da Task 8: o relógio dos avisos fica no banco (`pg_cron`) e a Netlify só roda a função quando há aviso a enviar. A rotina por minuto na Netlify foi descartada pelo custo.

@@ -6,6 +6,7 @@ import type { RespostaEntrada, RespostaSaida } from '../shared/checkinApi'
 import type { MinhaEscala, MinhasEscalas } from '../shared/minhasEscalas'
 import type { OpcoesPresenca, PresencaPeriodo } from '../shared/painel'
 import type { Leitura } from './localizacao'
+import type { IgrejaPlataforma, NovaIgreja, NumerosIgreja } from '../shared/plataforma'
 import type { Vinculo } from '../shared/tipos'
 import { MODO_DEMO } from './demo'
 import { dadosDemo } from './dadosDemo'
@@ -96,6 +97,18 @@ export interface Dados {
   listarPresenca(igrejaId: string, de: Date, ate: Date, opcoes?: OpcoesPresenca): Promise<PresencaPeriodo>
   /** Avisa quando algum item de escala da igreja muda (tempo real). Devolve a função que cancela a assinatura. */
   assinarItens(igrejaId: string, aoMudar: () => void): () => void
+
+  // ---- Dono da plataforma (só ele; o banco também recusa os demais). Só contagens: nada de pessoas nem escalas ----
+  /** Igrejas da plataforma, ativas e inativas, pelo nome. Não traz administrador nem pessoa. */
+  listarIgrejas(): Promise<IgrejaPlataforma[]>
+  /** Cria a igreja com as regras padrão e o administrador (ele entra ao usar este e-mail). Devolve o id. Mensagem clara para nome, fuso ou e-mail inválidos. */
+  criarIgreja(nova: NovaIgreja): Promise<string>
+  /** Acrescenta outro administrador. A resposta é a mesma para qualquer e-mail: nunca revela se ele existe em outra igreja. */
+  convidarAdmin(igrejaId: string, email: string): Promise<void>
+  /** Desativar corta o acesso de todas as pessoas da igreja até a reativação. */
+  definirIgrejaAtiva(igrejaId: string, ativa: boolean): Promise<void>
+  /** Uma linha por igreja: pessoas ativas, escalas e check-ins dos últimos 30 dias. */
+  lerNumerosGerais(): Promise<NumerosIgreja[]>
 
   listarLog(igrejaId: string): Promise<EntradaLog[]>
   /** Acrescenta uma linha ao registro de ações. Nunca recebe localização nem e-mail de terceiros. */

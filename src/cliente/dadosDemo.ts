@@ -7,6 +7,7 @@ import { ErroCheckin, type RespostaEntrada, type RespostaSaida } from '../shared
 import type { MinhaEscala } from '../shared/minhasEscalas'
 import type { ItemPresenca } from '../shared/painel'
 import { VERSAO_TERMO } from '../shared/termo'
+import { emailAdminValido, MSG_DONO_ADMIN, MSG_EMAIL_ADMIN, MSG_IGREJA_NAO_ENCONTRADA, validarNovaIgreja, type IgrejaPlataforma, type NovaIgreja, type NumerosIgreja } from '../shared/plataforma'
 import { registrarCheckin, type Banco, type EntradaCheckin } from '../servidor/checkin'
 import type { Dados } from './dados'
 import { MODO_DEMO, type PerfilId } from './demo'
@@ -44,6 +45,8 @@ type EstadoGestao = {
   eventos: Evento[]
   itens: ItemDemo[]
   registros: RegistroDemo[]
+  /** Igrejas da plataforma, com os e-mails dos administradores só para contar pessoas (a tela do dono nunca os mostra). */
+  igrejas: (IgrejaPlataforma & { admins: Set<string> })[]
   proximo: number
 }
 
@@ -71,6 +74,7 @@ function estadoInicial(): EstadoGestao {
     eventos: [],
     itens: [],
     registros: [],
+    igrejas: [{ id: IGREJA_DEMO.id, nome: IGREJA_DEMO.nome, cidade: 'São Francisco do Sul', fuso: 'America/Sao_Paulo', ativa: true, admins: new Set() }],
     proximo: 1,
   }
 }
@@ -124,6 +128,19 @@ function emailEmUso(email: string, ignorarId?: string): boolean {
 }
 
 const SEM_PERMISSAO = 'Sem permissão para esta ação'
+
+/** Só o dono da plataforma; o banco também recusa (42501). */
+function exigirDono(): void {
+  if (perfilAtual !== 'dono') throw new Error(SEM_PERMISSAO)
+}
+
+/** Como o banco: o e-mail do dono nunca vira administrador de igreja. */
+function recusarDono(email: string): void {
+  if (normalizarEmail(email) === normalizarEmail(PESSOAS_DEMO.dono.email)) throw new Error(MSG_DONO_ADMIN)
+}
+
+const paraIgreja = ({ id, nome, cidade, fuso, ativa }: IgrejaPlataforma): IgrejaPlataforma => ({ id, nome, cidade, fuso, ativa })
+const porNome = (a: { nome: string }, b: { nome: string }) => a.nome.localeCompare(b.nome, 'pt-BR')
 
 /** Ministérios que o perfil atual gerencia: todos para o administrador, só o do líder para o líder. */
 function ministeriosGeridos(): string[] | 'todos' {
@@ -236,6 +253,8 @@ export const dadosDemo: Dados = {
   async carregarSessao() {
     const pessoa = PESSOAS_DEMO[perfilAtual]
     if (!pessoa.perfil) return { vinculos: [], dono: true }
+    // igreja desativada não dá acesso a ninguém, como no banco
+    if (!gestao.igrejas.find((i) => i.id === IGREJA_DEMO.id)?.ativa) return { vinculos: [], dono: false }
     const vinculo: Vinculo = {
       id: `vinculo-${pessoa.id}`,
       igrejaId: IGREJA_DEMO.id,
@@ -458,6 +477,50 @@ export const dadosDemo: Dados = {
     return () => {
       ouvintesItens.delete(ouvinte)
     }
+  },
+
+  async listarIgrejas() {
+    exigirDono()
+    return [...gestao.igrejas].sort(porNome).map(paraIgreja)
+  },
+  async criarIgreja(nova: NovaIgreja) {
+    exigirDono()
+    const erros = validarNovaIgreja(nova)
+    if (erros.length > 0) throw new Error(erros[0])
+    recusarDono(nova.emailAdmin)
+    const id = novoId('igreja')
+    gestao.igrejas.push({ id, nome: nova.nome.trim(), cidade: nova.cidade.trim(), fuso: nova.fuso.trim(), ativa: true, admins: new Set([normalizarEmail(nova.emailAdmin)]) })
+    return id
+  },
+  async convidarAdmin(igrejaId, email) {
+    exigirDono()
+    if (!emailAdminValido(email)) throw new Error(MSG_EMAIL_ADMIN)
+    recusarDono(email)
+    const igreja = gestao.igrejas.find((i) => i.id === igrejaId)
+    if (!igreja) throw new Error(MSG_IGREJA_NAO_ENCONTRADA)
+    igreja.admins.add(normalizarEmail(email))
+  },
+  async definirIgrejaAtiva(igrejaId, ativa) {
+    exigirDono()
+    const igreja = gestao.igrejas.find((i) => i.id === igrejaId)
+    if (!igreja) throw new Error(MSG_IGREJA_NAO_ENCONTRADA)
+    igreja.ativa = ativa
+  },
+  async lerNumerosGerais(): Promise<NumerosIgreja[]> {
+    exigirDono()
+    const desde = Date.now() - 30 * 24 * 60 * 60 * 1000
+    const agora = Date.now()
+    return [...gestao.igrejas].sort(porNome).map((i) => {
+      // só a igreja da demonstração tem dados de verdade; as criadas começam só com o administrador
+      const propria = i.id === IGREJA_DEMO.id
+      const itens = propria ? gestao.itens.filter((x) => x.inicio.getTime() >= desde && x.inicio.getTime() <= agora) : []
+      const entradas = propria ? gestao.registros.filter((r) => r.tipo === 'entrada' && r.em.getTime() >= desde && r.em.getTime() <= agora) : []
+      return {
+        igrejaId: i.id, igreja: i.nome, cidade: i.cidade, ativa: i.ativa,
+        pessoas: propria ? gestao.pessoas.filter((p) => p.ativo).length : i.admins.size,
+        escalas30d: itens.length, checkins30d: entradas.length,
+      }
+    })
   },
 
   async listarLog() {

@@ -215,7 +215,7 @@ test('regras: tolerância 20 salva e permanece; valor inválido mostra o erro e 
 
 test('guarda de dados: explica a exclusão diária e valida 1 a 60 meses', async ({ page }) => {
   await abrirConfig(page, 'Guarda de dados')
-  await expect(page.getByText('apagados automaticamente todos os dias')).toBeVisible()
+  await expect(page.getByText('apagados automaticamente, uma vez por dia')).toBeVisible()
   await page.getByLabel('Guardar registros por (meses)').fill('0')
   await expect(page.getByRole('alert')).toContainText('A guarda dos registros deve estar entre 1 e 60 meses.')
   await expect(page.getByRole('button', { name: 'Salvar guarda' })).toBeDisabled()
