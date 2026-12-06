@@ -26,7 +26,7 @@ function TabelaDeNumeros() {
         <div className="tabela-rolagem">
           <table aria-label="Números por igreja">
             <thead>
-              <tr><th>Igreja</th><th>Cidade</th><th>Situação</th><th>Pessoas ativas</th><th>Escalas (30 dias)</th><th>Check-ins (30 dias)</th></tr>
+              <tr><th>Igreja</th><th>Cidade</th><th>Situação</th><th>Pessoas ativas</th><th>Escalas (30 dias)</th><th>Chegadas (30 dias)</th></tr>
             </thead>
             <tbody>
               {linhas.map((l) => (

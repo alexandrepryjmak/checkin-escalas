@@ -15,7 +15,7 @@ const SECOES = [
   { rotulo: 'Locais', caminho: 'locais' },
   { rotulo: 'Ministérios', caminho: 'ministerios' },
   { rotulo: 'Pessoas', caminho: 'pessoas' },
-  { rotulo: 'Regras de check-in', caminho: 'regras' },
+  { rotulo: 'Regras de chegada', caminho: 'regras' },
   { rotulo: 'Guarda de dados', caminho: 'guarda' },
   { rotulo: 'Registro', caminho: 'registro' },
 ]

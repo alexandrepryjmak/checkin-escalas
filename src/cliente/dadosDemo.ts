@@ -32,8 +32,8 @@ let perfilAtual: PerfilId = 'admin'
 let aceitesVigentes = new Map<string, Date>()
 
 type ItemDemo = ItemEscala & { saida: SituacaoSaida }
-/** Registros de check-in e check-out; as coordenadas só ficam quando a pessoa está fora do local, como no banco. */
-type RegistroDemo = { itemId: string; tipo: 'entrada' | 'saida'; situacao: string; em: Date; distanciaM: number | null; lat: number | null; lng: number | null }
+/** Registros de chegada e saída, com as mesmas colunas do banco (0012): nenhuma coordenada. */
+type RegistroDemo = { itemId: string; tipo: 'entrada' | 'saida'; situacao: string; em: Date; distanciaM: number | null }
 
 // ---- Configurações: estado em memória, com poucos registros inventados ----
 type EstadoGestao = {
@@ -179,7 +179,7 @@ const bancoDemo: Banco = {
     const i = gestao.itens.find((x) => x.id === e.itemId)
     if (!i || (i.entrada !== 'aguardando' && i.entrada !== 'fora_do_local')) return false
     i.entrada = e.situacao
-    gestao.registros.push({ itemId: i.id, tipo: 'entrada', situacao: e.situacao, em: e.em, distanciaM: e.distanciaM, lat: e.coordenadas?.lat ?? null, lng: e.coordenadas?.lng ?? null })
+    gestao.registros.push({ itemId: i.id, tipo: 'entrada', situacao: e.situacao, em: e.em, distanciaM: e.distanciaM })
     avisarItens()
     return true
   },
@@ -187,7 +187,7 @@ const bancoDemo: Banco = {
     const i = gestao.itens.find((x) => x.id === e.itemId)
     if (!i || i.saida !== 'aguardando' || (i.entrada !== 'presente' && i.entrada !== 'atrasado')) return false
     i.saida = e.situacao
-    gestao.registros.push({ itemId: i.id, tipo: 'saida', situacao: e.situacao, em: e.em, distanciaM: null, lat: null, lng: null })
+    gestao.registros.push({ itemId: i.id, tipo: 'saida', situacao: e.situacao, em: e.em, distanciaM: null })
     avisarItens()
     return true
   },
@@ -214,11 +214,12 @@ function paraMinha(i: ItemDemo): MinhaEscala {
 }
 
 /**
- * Como o banco: administrador e líder (do ministério do item) veem o ponto exato quando o perfil está em
- * regras.localExatoPara; consulta nunca vê.
+ * Como a visão registros_visiveis (0012): a distância de quem ainda não chegou só aparece para o administrador
+ * e para o líder do ministério do item, quando o perfil está em regras.localExatoPara; consulta nunca vê.
  */
-function veLocalExato(): boolean {
-  return (perfilAtual === 'admin' || perfilAtual === 'lider') && gestao.regras.localExatoPara.includes(perfilAtual)
+function veDistancia(i: ItemDemo): boolean {
+  if (!gestao.regras.localExatoPara.includes(perfilAtual as 'admin' | 'lider')) return false
+  return perfilAtual === 'admin' || (perfilAtual === 'lider' && geroMinisterio(i.ministerioId))
 }
 
 /** Itens que o perfil atual pode ler: igreja toda para administrador e consulta, só os ministérios do líder. */
@@ -230,7 +231,7 @@ function itensLegiveis(): ItemDemo[] {
 }
 
 function paraPresenca(i: ItemDemo, comRegistros: boolean): ItemPresenca {
-  const base: ItemPresenca = { ...i, inicio: new Date(i.inicio), fim: new Date(i.fim), entradaEm: null, saidaEm: null, distanciaM: null, ponto: null }
+  const base: ItemPresenca = { ...i, inicio: new Date(i.inicio), fim: new Date(i.fim), entradaEm: null, saidaEm: null, distanciaM: null }
   if (!comRegistros) return base
   const ultimo = (tipo: 'entrada' | 'saida') => gestao.registros.filter((r) => r.itemId === i.id && r.tipo === tipo).at(-1) ?? null
   const entrada = ultimo('entrada')
@@ -239,12 +240,11 @@ function paraPresenca(i: ItemDemo, comRegistros: boolean): ItemPresenca {
     ...base,
     entradaEm: entrada ? new Date(entrada.em) : null,
     saidaEm: saida ? new Date(saida.em) : null,
-    distanciaM: entrada?.distanciaM ?? null,
-    ponto: entrada && entrada.lat !== null && entrada.lng !== null && veLocalExato() ? { lat: entrada.lat, lng: entrada.lng } : null,
+    distanciaM: entrada && (entrada.situacao !== 'fora_do_local' || veDistancia(i)) ? entrada.distanciaM : null,
   }
 }
 
-/** Registros guardados na demonstração (para os testes conferirem que no raio não há coordenadas). */
+/** Registros guardados na demonstração (para os testes conferirem que nenhum guarda coordenadas). */
 export function registrosDemo(): RegistroDemo[] {
   return gestao.registros.map((r) => ({ ...r }))
 }
@@ -532,8 +532,8 @@ export const dadosDemo: Dados = {
 }
 
 /**
- * Só na demonstração: o "celular" de cada voluntário, para os testes (e quem demonstra) fazerem check-in
- * e check-out de uma pessoa sem trocar de perfil. Passa pelas mesmas regras do servidor (registrarCheckin).
+ * Só na demonstração: o "celular" de cada voluntário, para os testes (e quem demonstra) avisarem a chegada
+ * e a saída de uma pessoa sem trocar de perfil. Passa pelas mesmas regras do servidor (registrarCheckin).
  */
 function aparelhoDe(nome: string): { banco: Banco; itemId: string; usuarioId: string } {
   const pessoa = gestao.pessoas.find((p) => p.nome === nome)

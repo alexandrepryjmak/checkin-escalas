@@ -1,20 +1,18 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { usarDados } from '../../cliente/dados'
 import { usarSessao } from '../../cliente/sessao'
 import { chaveOcorrencia, type Evento } from '../../shared/escala'
 import type { Local, Ministerio, Pessoa } from '../../shared/gestao'
 import type { Regras } from '../../shared/regras'
-import { hojeNoFuso, limitesDoPeriodo, ROTULO_ENTRADA_PAINEL, ROTULO_SAIDA_PAINEL, type ItemPresenca } from '../../shared/painel'
+import { hojeNoFuso, limitesDoPeriodo, ROTULO_ENTRADA_PAINEL, ROTULO_SAIDA_PAINEL, rotuloDistancia, type ItemPresenca } from '../../shared/painel'
 import { agruparPorMinisterio, resumir, situacaoEfetiva } from '../../shared/resumo'
-import type { Ponto, SituacaoEntrada } from '../../shared/tipos'
+import type { SituacaoEntrada } from '../../shared/tipos'
 import { usarCarga } from '../config/usarCarga'
 import { rotuloHora } from './formato'
 import { usarAgora, usarPresencaAoVivo } from './usarPresencaAoVivo'
 
-const MapaPresenca = lazy(() => import('./MapaPresenca'))
-
-/** Painel de presença: admin, líder e consulta. O banco decide o que cada perfil lê; a tela só acompanha. */
+/** Quem já chegou: admin, líder e consulta. O banco decide o que cada perfil lê; a tela só acompanha. */
 export function PainelEvento() {
   const { vinculoAtivo } = usarSessao()
   const perfil = vinculoAtivo?.perfil
@@ -38,8 +36,6 @@ function agruparOcorrencias(itens: ItemPresenca[]): Ocorrencia[] {
   return [...mapa.values()].sort((a, b) => a.inicio.getTime() - b.inicio.getTime())
 }
 
-type MapaAberto = { nome: string; local: Local; ponto: Ponto; distanciaM: number | null }
-
 function TelaPainel({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; ministerioIdsDoLider: string[] | null }) {
   const dados = usarDados()
   const base = usarCarga<Base>(async () => {
@@ -55,7 +51,6 @@ function TelaPainel({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; mini
   const agora = usarAgora()
   const [dataEscolhida, setDataEscolhida] = useState('')
   const [chaveEscolhida, setChaveEscolhida] = useState<string | null>(null)
-  const [mapa, setMapa] = useState<MapaAberto | null>(null)
 
   const fuso = base.dados?.fuso ?? null
   const dia = dataEscolhida !== '' ? dataEscolhida : fuso ? hojeNoFuso(fuso, agora) : null
@@ -83,7 +78,7 @@ function TelaPainel({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; mini
 
   return (
     <>
-      <h2>Painel</h2>
+      <h2>Quem já chegou</h2>
       <div className="filtros">
         <label className="campo">
           Data
@@ -112,25 +107,18 @@ function TelaPainel({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; mini
           presenca={presenca}
           nomeMinisterio={nomeMinisterio}
           nomePessoa={nomePessoa}
-          localDe={local}
           fuso={b.fuso}
-          onMapa={setMapa}
         />
       )}
       {ao_vivo.atualizadoEm && (
         <p className="ajuda" aria-live="polite">Atualizado às {rotuloHora(ao_vivo.atualizadoEm, b.fuso)}. A tela se atualiza sozinha.</p>
-      )}
-      {mapa && (
-        <Suspense fallback={<p>Carregando o mapa.</p>}>
-          <MapaPresenca nome={mapa.nome} local={mapa.local} ponto={mapa.ponto} distanciaM={mapa.distanciaM} onFechar={() => setMapa(null)} />
-        </Suspense>
       )}
     </>
   )
 }
 
 function Ocorrido({
-  ocorrencia, titulo, agora, presenca, nomeMinisterio, nomePessoa, localDe, fuso, onMapa,
+  ocorrencia, titulo, agora, presenca, nomeMinisterio, nomePessoa, fuso,
 }: {
   ocorrencia: Ocorrencia
   titulo: string
@@ -138,11 +126,9 @@ function Ocorrido({
   presenca: { regras: Regras }
   nomeMinisterio: (id: string) => string
   nomePessoa: (id: string) => string
-  localDe: (id: string) => Local | undefined
   fuso: string
-  onMapa: (m: MapaAberto) => void
 }) {
-  // quem segue aguardando depois que a janela fechou já está sem resposta (a rotina do banco pode demorar)
+  // quem segue aguardando depois que a janela fechou já está sem confirmação (a rotina do banco pode demorar)
   const itens = ocorrencia.itens.map((i) => ({ item: i, situacao: situacaoEfetiva(i, presenca.regras, agora) }))
   const c = resumir(itens.map((x) => ({ entrada: x.situacao })))
   const grupos = agruparPorMinisterio(itens.map((x) => ({ ...x, ministerioId: x.item.ministerioId })), nomeMinisterio)
@@ -151,10 +137,10 @@ function Ocorrido({
     <>
       <p className="cabecalho-ocorrencia" data-testid="cabecalho-ocorrencia">{titulo}</p>
       <p className="contadores" data-testid="contadores">
-        <span>Presentes <strong>{c.presentes}</strong></span>{' '}
-        <span>Atrasados <strong>{c.atrasados}</strong></span>{' '}
-        <span>Fora do local <strong>{c.foraDoLocal}</strong></span>{' '}
-        <span>Sem resposta <strong>{c.semResposta}</strong></span>{' '}
+        <span>Chegaram <strong>{c.presentes}</strong></span>{' '}
+        <span>Chegaram depois do início <strong>{c.atrasados}</strong></span>{' '}
+        <span>A caminho <strong>{c.foraDoLocal}</strong></span>{' '}
+        <span>Sem confirmação <strong>{c.semResposta}</strong></span>{' '}
         <span>Aguardando <strong>{c.aguardando}</strong></span>
       </p>
       {grupos.map((g) => (
@@ -170,8 +156,6 @@ function Ocorrido({
                   situacao={situacao}
                   nome={nomePessoa(item.vinculoId)}
                   fuso={fuso}
-                  local={localDe(item.localId)}
-                  onMapa={onMapa}
                 />
               ))}
           </ul>
@@ -181,42 +165,26 @@ function Ocorrido({
   )
 }
 
-function LinhaPessoa({
-  item, situacao, nome, fuso, local, onMapa,
-}: {
-  item: ItemPresenca
-  situacao: SituacaoEntrada
-  nome: string
-  fuso: string
-  local: Local | undefined
-  onMapa: (m: MapaAberto) => void
-}) {
-  const registrouEntrada = situacao === 'presente' || situacao === 'atrasado' || situacao === 'fora_do_local'
+/**
+ * Uma pessoa: a situação sempre em palavras. Quem chegou (no horário ou depois) leva o marcador verde; os demais,
+ * o cinza. Sem vermelho e sem mapa: de quem ainda não chegou aparece só a distância aproximada, para quem pode ver.
+ */
+function LinhaPessoa({ item, situacao, nome, fuso }: { item: ItemPresenca; situacao: SituacaoEntrada; nome: string; fuso: string }) {
   const entrou = situacao === 'presente' || situacao === 'atrasado'
-  const ponto = situacao === 'fora_do_local' ? item.ponto : null
+  const distancia = situacao === 'fora_do_local' && item.distanciaM !== null ? rotuloDistancia(item.distanciaM) : null
   return (
-    <li className={`item linha-presenca estado-${situacao}`} data-testid="pessoa-linha">
+    <li className={`item linha-presenca ${entrou ? 'marcador-chegou' : 'marcador-neutro'}`} data-testid="pessoa-linha" data-situacao={situacao}>
       <strong className="item-texto">{nome}</strong>
       <span className="estado">
         {ROTULO_ENTRADA_PAINEL[situacao]}
-        {registrouEntrada && item.entradaEm ? ` ${rotuloHora(item.entradaEm, fuso)}` : ''}
+        {entrou && item.entradaEm ? ` ${rotuloHora(item.entradaEm, fuso)}` : ''}
       </span>
-      {entrou && item.saida === 'aguardando' && <span className="estado estado-saida">saída pendente</span>}
-      {entrou && item.saida !== 'aguardando' && (
+      {distancia && <span className="estado estado-saida">{distancia}</span>}
+      {entrou && (
         <span className="estado estado-saida">
           {ROTULO_SAIDA_PAINEL[item.saida]}
-          {item.saidaEm ? ` ${rotuloHora(item.saidaEm, fuso)}` : ''}
+          {item.saida !== 'aguardando' && item.saidaEm ? ` ${rotuloHora(item.saidaEm, fuso)}` : ''}
         </span>
-      )}
-      {ponto && local && (
-        <button
-          type="button"
-          className="botao botao-link"
-          aria-label={`ver no mapa, ${nome}`}
-          onClick={() => onMapa({ nome, local, ponto, distanciaM: item.distanciaM })}
-        >
-          ver no mapa
-        </button>
       )}
     </li>
   )

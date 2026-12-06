@@ -12,6 +12,8 @@ export type CandidatoAviso = ItemAviso & {
   eventoNome: string
   localNome: string
   fuso: string
+  /** Antecedência do aviso de chegada da igreja (regras_igreja.aviso_min), lida a cada rodada. */
+  avisoMin: number
 }
 
 export type Inscricao = { endpoint: string; chaves: { p256dh: string; auth: string } }
@@ -47,23 +49,37 @@ function horaLocal(d: Date, fuso: string): string {
   }
 }
 
+/**
+ * Folga para o aviso ainda contar como "no horário": a rotina roda a cada minuto e a chamada à função leva
+ * alguns segundos. Passou disso, o aviso saiu atrasado e o título não promete quantos minutos faltam.
+ */
+export const FOLGA_AVISO_NO_HORARIO_MS = 2 * 60_000
+
+/** Título do aviso de chegada: quantos minutos faltam, pela antecedência da igreja, ou "está começando" quando saiu tarde. */
+export function tituloAvisoChegada(c: Pick<CandidatoAviso, 'inicio' | 'avisoMin'>, agora: Date): string {
+  const momentoDoAviso = c.inicio.getTime() - c.avisoMin * 60_000
+  const noHorario = c.avisoMin > 0 && agora.getTime() - momentoDoAviso <= FOLGA_AVISO_NO_HORARIO_MS
+  if (!noHorario) return 'Sua escala está começando'
+  return `Sua escala começa em ${c.avisoMin} ${c.avisoMin === 1 ? 'minuto' : 'minutos'}`
+}
+
 /** Texto da notificação. Só evento, local e hora; a hora segue o fuso da igreja. */
-export function montarCarga(c: CandidatoAviso, tipo: 'entrada' | 'saida'): CargaAviso {
+export function montarCarga(c: CandidatoAviso, tipo: 'entrada' | 'saida', agora: Date): CargaAviso {
   const url = `/?item=${encodeURIComponent(c.id)}&acao=${tipo}`
   if (tipo === 'entrada') {
     return {
-      titulo: 'Hora do check-in',
-      corpo: `${c.eventoNome} em ${c.localNome}, às ${horaLocal(c.inicio, c.fuso)}. Toque para confirmar sua presença.`,
+      titulo: tituloAvisoChegada(c, agora),
+      corpo: `${c.eventoNome} em ${c.localNome}, às ${horaLocal(c.inicio, c.fuso)}. Toque ao chegar para avisar sua equipe.`,
       url,
     }
   }
-  return { titulo: 'Hora do check-out', corpo: `${c.eventoNome} em ${c.localNome}. Toque para confirmar sua saída.`, url }
+  return { titulo: 'Sua escala terminou', corpo: `${c.eventoNome} em ${c.localNome}. Toque para avisar que está saindo.`, url }
 }
 
 /** Manda um aviso devido a todos os aparelhos da pessoa. Falha de um aparelho não para os outros. */
-async function enviarUm(banco: BancoAvisos, enviar: EnviarPush, c: CandidatoAviso, tipo: 'entrada' | 'saida', resumo: ResumoAvisos) {
+async function enviarUm(banco: BancoAvisos, enviar: EnviarPush, c: CandidatoAviso, tipo: 'entrada' | 'saida', agora: Date, resumo: ResumoAvisos) {
   const inscricoes = await banco.listarInscricoes(c.usuarioId!)
-  const carga = JSON.stringify(montarCarga(c, tipo))
+  const carga = JSON.stringify(montarCarga(c, tipo, agora))
   await Promise.all(
     inscricoes.map(async (inscricao) => {
       let r: ResultadoPush
@@ -103,7 +119,7 @@ export async function enviarAvisos(banco: BancoAvisos, enviar: EnviarPush, agora
     if (!c) continue
     try {
       if (!(await banco.reivindicar(aviso.itemId, aviso.tipo, agora))) continue
-      await enviarUm(banco, enviar, c, aviso.tipo, resumo)
+      await enviarUm(banco, enviar, c, aviso.tipo, agora, resumo)
     } catch {
       resumo.falhas++
     }

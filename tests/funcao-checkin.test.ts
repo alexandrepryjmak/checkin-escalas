@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { registrarCheckin, tratarPedido, type EntradaCheckin } from '../src/servidor/checkin'
 import { criarBancoMemoria, type BancoMemoria } from '../src/servidor/bancoMemoria'
 import { VERSAO_TERMO } from '../src/shared/termo'
@@ -110,19 +110,19 @@ describe('leitura inválida', () => {
     })
   }
 
-  it('precisão enorme é limitada a 100000 m e fica guardada assim (fora do local)', async () => {
+  it('precisão enorme é aceita, limitada no cálculo, e nada da leitura é guardado', async () => {
     const r = await entrada(agoraFixo(), { ...LONGE, precisaoM: 5e9 })
     expect(r.status).toBe(200)
-    expect(banco.registros[0].precisaoM).toBe(100000)
+    expect(Object.keys(banco.registros[0]).sort()).toEqual(['distanciaM', 'em', 'itemId', 'situacao', 'tipo'])
   })
 })
 
 describe('entrada', () => {
-  it('no raio grava o registro sem lat, lng nem precisão e devolve a distância arredondada', async () => {
+  it('no raio grava só situação, hora e distância em metros inteiros', async () => {
     const r = await entrada(h('18:41'), { lat: TEMPLO.lat + 0.0003, lng: TEMPLO.lng, precisaoM: 12.6 })
     expect(r).toEqual({ status: 200, corpo: { situacao: 'presente', distanciaM: 33 } })
     expect(banco.registros).toEqual([
-      { itemId: ITEM, tipo: 'entrada', situacao: 'presente', em: h('18:41'), distanciaM: 33, lat: null, lng: null, precisaoM: null },
+      { itemId: ITEM, tipo: 'entrada', situacao: 'presente', em: h('18:41'), distanciaM: 33 },
     ])
     expect(banco.itens.get(ITEM)!.entrada).toBe('presente')
   })
@@ -131,22 +131,30 @@ describe('entrada', () => {
     expect(await entrada(h('19:16'))).toEqual({ status: 200, corpo: { situacao: 'atrasado', distanciaM: 0 } })
   })
 
-  it('a 2 km grava lat, lng e precisão com situação fora_do_local', async () => {
+  it('a 2 km grava fora_do_local só com a distância arredondada aos 100 m, sem coordenadas', async () => {
     const r = await entrada(h('18:50'), { ...LONGE, precisaoM: 14.4 })
-    expect(r.status).toBe(200)
-    expect(r.corpo).toMatchObject({ situacao: 'fora_do_local' })
-    expect(banco.registros).toEqual([
-      { itemId: ITEM, tipo: 'entrada', situacao: 'fora_do_local', em: h('18:50'), distanciaM: expect.any(Number), lat: LONGE.lat, lng: LONGE.lng, precisaoM: 14 },
-    ])
-    expect(banco.registros[0].distanciaM).toBeGreaterThan(1900)
+    expect(r).toEqual({ status: 200, corpo: { situacao: 'fora_do_local', distanciaM: 2000 } })
+    expect(banco.registros).toEqual([{ itemId: ITEM, tipo: 'entrada', situacao: 'fora_do_local', em: h('18:50'), distanciaM: 2000 }])
+    expect(JSON.stringify(banco.registros)).not.toMatch(/lat|lng|precisao|-26\.|-48\./)
     expect(banco.itens.get(ITEM)!.entrada).toBe('fora_do_local')
+  })
+
+  it('a leitura não vai para nenhum log', async () => {
+    const espioes = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}))
+    try {
+      await entrada(h('18:50'), { ...LONGE, precisaoM: 14.4 })
+      await entrada(h('18:55'))
+      for (const e of espioes) expect(e).not.toHaveBeenCalled()
+    } finally {
+      for (const e of espioes) e.mockRestore()
+    }
   })
 
   it('fora do local e depois no raio dentro da janela vira presente', async () => {
     await entrada(h('18:45'), { ...LONGE, precisaoM: 10 })
     const r = await entrada(h('18:55'))
     expect(r).toEqual({ status: 200, corpo: { situacao: 'presente', distanciaM: 0 } })
-    expect(banco.registros.map((x) => [x.situacao, x.lat])).toEqual([['fora_do_local', LONGE.lat], ['presente', null]])
+    expect(banco.registros.map((x) => [x.situacao, x.distanciaM])).toEqual([['fora_do_local', 2000], ['presente', 0]])
   })
 
   it('antes da janela devolve 409 fora_da_janela', async () => {
@@ -195,14 +203,14 @@ describe('saída', () => {
     await entrada(h('18:41'))
     const r = await saida(h('21:05'), { lat: 200, lng: LONGE.lng, precisaoM: 5 })
     expect(r).toEqual({ status: 200, corpo: { situacao: 'confirmada' } })
-    expect(banco.registros[1]).toEqual({ itemId: ITEM, tipo: 'saida', situacao: 'confirmada', em: h('21:05'), distanciaM: null, lat: null, lng: null, precisaoM: null })
+    expect(banco.registros[1]).toEqual({ itemId: ITEM, tipo: 'saida', situacao: 'confirmada', em: h('21:05'), distanciaM: null })
   })
 
-  it('saída depois de revogar o termo funciona: o check-out não usa localização', async () => {
+  it('saída depois de revogar o termo funciona: Estou saindo não usa localização', async () => {
     await entrada(h('18:41'))
     banco.aceites[0].revogadoEm = h('19:30')
     expect(await saida(h('20:30'))).toEqual({ status: 200, corpo: { situacao: 'encerrada_antes' } })
-    expect(banco.registros[1]).toMatchObject({ tipo: 'saida', lat: null, lng: null, precisaoM: null })
+    expect(banco.registros[1]).toEqual({ itemId: ITEM, tipo: 'saida', situacao: 'encerrada_antes', em: h('20:30'), distanciaM: null })
   })
 
   it('saída sem nunca ter aceitado o termo e sem entrada continua sem_entrada', async () => {

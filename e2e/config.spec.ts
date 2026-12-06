@@ -23,20 +23,20 @@ test('a área de Configurações tem as seis seções', async ({ page }) => {
   await abrirConfig(page, 'Locais')
   await expect(page.getByRole('heading', { name: 'Configurações' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Configurações' }).getByRole('link')).toHaveText([
-    'Locais', 'Ministérios', 'Pessoas', 'Regras de check-in', 'Guarda de dados', 'Registro',
+    'Locais', 'Ministérios', 'Pessoas', 'Regras de chegada', 'Guarda de dados', 'Registro',
   ])
 })
 
 test('perfis que não são administrador não entram em Configurações', async ({ page }) => {
   await page.goto('/?demo=1')
   await page.getByLabel('Perfil de demonstração').selectOption('lider')
-  await expect(page.getByRole('heading', { name: 'Painel' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Quem já chegou' })).toBeVisible()
   await page.evaluate(() => {
     history.pushState({}, '', '/configuracoes/pessoas')
     window.dispatchEvent(new PopStateEvent('popstate'))
   })
   await expect(page.getByRole('heading', { name: 'Configurações' })).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: 'Painel' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Quem já chegou' })).toBeVisible()
 })
 
 test('admin cria um local clicando no mapa e define o raio; a ação vai para o Registro', async ({ page }) => {
@@ -193,24 +193,31 @@ test('ministérios: cria e renomeia', async ({ page }) => {
 })
 
 test('regras: tolerância 20 salva e permanece; valor inválido mostra o erro e bloqueia o salvamento', async ({ page }) => {
-  await abrirConfig(page, 'Regras de check-in')
-  await expect(page.getByText('A localização só é coletada no instante do toque do voluntário. Esta regra não pode ser alterada.')).toBeVisible()
-  await page.getByLabel('Tolerância de atraso (min)').fill('20')
+  await abrirConfig(page, 'Regras de chegada')
+  await expect(page.getByText('A localização só é lida no instante em que o voluntário toca em Cheguei. Esta regra não pode ser alterada.')).toBeVisible()
+  const quemVe = page.getByRole('group', { name: 'Quem vê a distância aproximada de quem ainda não chegou' })
+  await expect(quemVe.getByRole('checkbox', { name: 'Administrador' })).toBeChecked()
+  await expect(quemVe.getByRole('checkbox', { name: 'Líder (dos próprios ministérios)' })).toBeChecked()
+  await expect(page.getByLabel('Aviso antes do início (min)')).toHaveValue('10')
+  await expect(page.getByLabel('A partir de quando o voluntário pode avisar a chegada (min)')).toHaveValue('30')
+  await expect(page.getByLabel('Até quando aceita a confirmação de chegada (min)')).toHaveValue('60')
+  await expect(page.getByLabel('Raio padrão dos locais (metros)')).toHaveValue('100')
+  await page.getByLabel('Tolerância para chegada no horário (min)').fill('20')
   await page.getByRole('button', { name: 'Salvar regras' }).click()
   await expect(page.getByRole('status')).toContainText('Regras salvas')
 
   await irPara(page, 'Guarda de dados')
-  await irPara(page, 'Regras de check-in')
-  await expect(page.getByLabel('Tolerância de atraso (min)')).toHaveValue('20')
+  await irPara(page, 'Regras de chegada')
+  await expect(page.getByLabel('Tolerância para chegada no horário (min)')).toHaveValue('20')
 
-  await page.getByLabel('Tolerância de atraso (min)').fill('70')
-  await expect(page.getByRole('alert')).toContainText('O fechamento da janela deve ser depois da tolerância de atraso.')
+  await page.getByLabel('Tolerância para chegada no horário (min)').fill('70')
+  await expect(page.getByRole('alert')).toContainText('O fim da confirmação de chegada deve ser depois da tolerância para chegada no horário.')
   await expect(page.getByRole('button', { name: 'Salvar regras' })).toBeDisabled()
-  await page.getByLabel('Tolerância de atraso (min)').fill('20')
+  await page.getByLabel('Tolerância para chegada no horário (min)').fill('20')
   await expect(page.getByRole('button', { name: 'Salvar regras' })).toBeEnabled()
 
   await irPara(page, 'Registro')
-  await expect(page.getByRole('row').filter({ hasText: 'Regras de check-in alteradas' })).toContainText('Ana Souza')
+  await expect(page.getByRole('row').filter({ hasText: 'Regras de chegada alteradas' })).toContainText('Ana Souza')
 })
 
 test('guarda de dados: explica a exclusão diária e valida 1 a 60 meses', async ({ page }) => {

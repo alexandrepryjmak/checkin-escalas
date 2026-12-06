@@ -1,5 +1,6 @@
 // Banco real do notificador: cliente Supabase com a chave de serviço, no esquema checkin.
 // Só roda na função Netlify enviar-avisos; nunca é importado pelas telas.
+import { REGRAS_PADRAO } from '../shared/regras'
 import type { SituacaoEntrada, SituacaoSaida } from '../shared/tipos'
 import type { BancoAvisos, CandidatoAviso } from './avisos'
 import { criarClienteServico, falhou } from './bancoSupabase'
@@ -15,7 +16,7 @@ const LOTE = 100
 
 type Cliente = ReturnType<typeof criarClienteServico>
 
-/** Detalhes de até LOTE itens: o item e, por id, evento, local, vínculo e igreja. */
+/** Detalhes de até LOTE itens: o item e, por id, evento, local, vínculo, igreja e a antecedência do aviso. */
 async function detalhesDoLote(cliente: Cliente, ids: string[]): Promise<CandidatoAviso[]> {
   const { data, error } = await cliente
     .from('itens_escala')
@@ -24,20 +25,24 @@ async function detalhesDoLote(cliente: Cliente, ids: string[]): Promise<Candidat
   falhou('itens_escala', error)
   const itens = (data ?? []) as LinhaItem[]
   if (itens.length === 0) return []
-  const [eventos, locais, vinculos, igrejas] = await Promise.all([
+  const idsIgrejas = unicos(itens.map((i) => i.igreja_id))
+  const [eventos, locais, vinculos, igrejas, regras] = await Promise.all([
     cliente.from('eventos').select('id, nome').in('id', unicos(itens.map((i) => i.evento_id))),
     cliente.from('locais').select('id, nome').in('id', unicos(itens.map((i) => i.local_id))),
     cliente.from('vinculos').select('id, usuario_id, ativo').in('id', unicos(itens.map((i) => i.vinculo_id))),
-    cliente.from('igrejas').select('id, ativa, fuso').in('id', unicos(itens.map((i) => i.igreja_id))),
+    cliente.from('igrejas').select('id, ativa, fuso').in('id', idsIgrejas),
+    cliente.from('regras_igreja').select('igreja_id, aviso_min').in('igreja_id', idsIgrejas),
   ])
   falhou('eventos', eventos.error)
   falhou('locais', locais.error)
   falhou('vinculos', vinculos.error)
   falhou('igrejas', igrejas.error)
+  falhou('regras_igreja', regras.error)
   const nomeEvento = new Map((eventos.data ?? []).map((e: { id: string; nome: string }) => [e.id, e.nome]))
   const nomeLocal = new Map((locais.data ?? []).map((l: { id: string; nome: string }) => [l.id, l.nome]))
   const vinculo = new Map((vinculos.data ?? []).map((v: { id: string; usuario_id: string | null; ativo: boolean }) => [v.id, v]))
   const igreja = new Map((igrejas.data ?? []).map((g: { id: string; ativa: boolean; fuso: string }) => [g.id, g]))
+  const avisoMin = new Map((regras.data ?? []).map((r: { igreja_id: string; aviso_min: number }) => [r.igreja_id, r.aviso_min]))
   return itens.map((i): CandidatoAviso => ({
     id: i.id,
     igrejaId: i.igreja_id,
@@ -53,6 +58,7 @@ async function detalhesDoLote(cliente: Cliente, ids: string[]): Promise<Candidat
     eventoNome: nomeEvento.get(i.evento_id) ?? '',
     localNome: nomeLocal.get(i.local_id) ?? '',
     fuso: igreja.get(i.igreja_id)?.fuso ?? 'America/Sao_Paulo',
+    avisoMin: avisoMin.get(i.igreja_id) ?? REGRAS_PADRAO.avisoMin,
   }))
 }
 

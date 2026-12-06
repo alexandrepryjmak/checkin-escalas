@@ -17,3 +17,11 @@ export function distanciaMetros(a: Ponto, b: Ponto): number {
 export function dentroDoRaio(distanciaM: number, precisaoM: number, raioM: number): boolean {
   return distanciaM - Math.min(precisaoM, PRECISAO_MAXIMA_M) <= raioM
 }
+
+/**
+ * Distância guardada de quem ainda não chegou: arredondada aos 100 metros mais próximos, no mínimo 100.
+ * O número guardado já é aproximado, para não dizer onde exatamente a pessoa estava.
+ */
+export function distanciaAproximada(distanciaM: number): number {
+  return Math.max(100, Math.round(distanciaM / 100) * 100)
+}

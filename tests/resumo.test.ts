@@ -35,8 +35,13 @@ describe('situacaoEfetiva', () => {
     expect(situacaoEfetiva(i, REGRAS_PADRAO, h(6, '20:00'))).toBe('aguardando')
     expect(situacaoEfetiva(i, REGRAS_PADRAO, h(6, '20:01'))).toBe('sem_resposta')
   })
+  it('a caminho (fora_do_local) com a janela fechada vale sem confirmação; com ela aberta continua a caminho', () => {
+    const i = { inicio: h(6, '19:00'), fim: h(6, '21:00'), entrada: 'fora_do_local' as const }
+    expect(situacaoEfetiva(i, REGRAS_PADRAO, h(6, '20:00'))).toBe('fora_do_local')
+    expect(situacaoEfetiva(i, REGRAS_PADRAO, h(6, '20:01'))).toBe('sem_resposta')
+  })
   it('as demais situações não mudam com o relógio', () => {
-    for (const e of ['presente', 'atrasado', 'fora_do_local', 'sem_resposta'] as const) {
+    for (const e of ['presente', 'atrasado', 'sem_resposta'] as const) {
       expect(situacaoEfetiva({ inicio: h(6, '19:00'), fim: h(6, '21:00'), entrada: e }, REGRAS_PADRAO, h(7, '10:00'))).toBe(e)
     }
   })
@@ -58,10 +63,10 @@ describe('presencaPorPessoa', () => {
     ]
     const r = presencaPorPessoa(itens, de, ate, { agora: h(14, '12:00') })
     expect(r.map((p) => p.nome)).toEqual(['Ágata', 'Bruno', 'Diego'])
-    expect(r.find((p) => p.nome === 'Diego')).toEqual({ vinculoId: 'v-Diego', nome: 'Diego', escalas: 3, presentes: 1, atrasados: 1, faltas: 1, percentual: 67 })
-    expect(r.find((p) => p.nome === 'Bruno')).toEqual({ vinculoId: 'v-Bruno', nome: 'Bruno', escalas: 1, presentes: 1, atrasados: 0, faltas: 0, percentual: 100 })
-    // fora do local de uma janela já fechada é falta; o aguardando do dia 27 ainda não conta
-    expect(r.find((p) => p.nome === 'Ágata')).toEqual({ vinculoId: 'v-Ágata', nome: 'Ágata', escalas: 1, presentes: 0, atrasados: 0, faltas: 1, percentual: 0 })
+    expect(r.find((p) => p.nome === 'Diego')).toEqual({ vinculoId: 'v-Diego', nome: 'Diego', escalas: 3, presentes: 1, atrasados: 1, semConfirmacao: 1 })
+    expect(r.find((p) => p.nome === 'Bruno')).toEqual({ vinculoId: 'v-Bruno', nome: 'Bruno', escalas: 1, presentes: 1, atrasados: 0, semConfirmacao: 0 })
+    // fora do local de uma janela já fechada fica sem confirmação; o aguardando do dia 27 ainda não conta
+    expect(r.find((p) => p.nome === 'Ágata')).toEqual({ vinculoId: 'v-Ágata', nome: 'Ágata', escalas: 1, presentes: 0, atrasados: 0, semConfirmacao: 1 })
   })
 
   it('só entram itens cujo início está dentro do período, extremos incluídos', () => {
@@ -71,30 +76,30 @@ describe('presencaPorPessoa', () => {
     expect(r[0].escalas).toBe(2)
   })
 
-  it('fora do local ainda dentro da janela aberta não é falta', () => {
+  it('fora do local ainda dentro da janela aberta não fica sem confirmação', () => {
     const i = [item('Caio', 'fora_do_local')]
     const aberta = presencaPorPessoa(i, de, ate, { agora: h(6, '19:30') })[0]
-    expect(aberta).toMatchObject({ escalas: 1, faltas: 0, presentes: 0, percentual: 0 })
+    expect(aberta).toMatchObject({ escalas: 1, semConfirmacao: 0, presentes: 0 })
     const fechada = presencaPorPessoa(i, de, ate, { agora: h(6, '20:01') })[0]
-    expect(fechada).toMatchObject({ escalas: 1, faltas: 1, percentual: 0 })
+    expect(fechada).toMatchObject({ escalas: 1, semConfirmacao: 1 })
   })
 
-  it('aguardando com janela aberta não conta nas escalas; com a janela fechada é falta', () => {
+  it('aguardando com janela aberta não conta nas escalas; com a janela fechada fica sem confirmação', () => {
     const i = [item('Dani', 'aguardando')]
-    expect(presencaPorPessoa(i, de, ate, { agora: h(6, '18:00') })[0]).toMatchObject({ escalas: 0, faltas: 0, percentual: 0 })
-    expect(presencaPorPessoa(i, de, ate, { agora: h(6, '19:30') })[0]).toMatchObject({ escalas: 0, faltas: 0, percentual: 0 })
-    expect(presencaPorPessoa(i, de, ate, { agora: h(6, '20:01') })[0]).toMatchObject({ escalas: 1, faltas: 1, percentual: 0 })
+    expect(presencaPorPessoa(i, de, ate, { agora: h(6, '18:00') })[0]).toMatchObject({ escalas: 0, semConfirmacao: 0 })
+    expect(presencaPorPessoa(i, de, ate, { agora: h(6, '19:30') })[0]).toMatchObject({ escalas: 0, semConfirmacao: 0 })
+    expect(presencaPorPessoa(i, de, ate, { agora: h(6, '20:01') })[0]).toMatchObject({ escalas: 1, semConfirmacao: 1 })
   })
 
-  it('sem resposta é sempre falta', () => {
-    expect(presencaPorPessoa([item('Eva', 'sem_resposta')], de, ate, { agora: h(6, '19:00') })[0]).toMatchObject({ escalas: 1, faltas: 1 })
+  it('sem_resposta é sempre sem confirmação', () => {
+    expect(presencaPorPessoa([item('Eva', 'sem_resposta')], de, ate, { agora: h(6, '19:00') })[0]).toMatchObject({ escalas: 1, semConfirmacao: 1 })
   })
 
-  it('percentual é presentes mais atrasados sobre as escalas, em inteiro', () => {
+  it('devolve só números por pessoa, sem percentual', () => {
     const itens = [item('Fê', 'presente', 6), item('Fê', 'atrasado', 7), item('Fê', 'sem_resposta', 8)]
-    expect(presencaPorPessoa(itens, de, ate, { agora: depois })[0].percentual).toBe(67)
-    const um = [item('Gil', 'presente', 6), item('Gil', 'sem_resposta', 7), item('Gil', 'sem_resposta', 8)]
-    expect(presencaPorPessoa(um, de, ate, { agora: depois })[0].percentual).toBe(33)
+    const [fe] = presencaPorPessoa(itens, de, ate, { agora: depois })
+    expect(fe).toEqual({ vinculoId: fe.vinculoId, nome: 'Fê', escalas: 3, presentes: 1, atrasados: 1, semConfirmacao: 1 })
+    expect(Object.keys(fe)).not.toContain('percentual')
   })
 
   it('ordena pelo nome em português, ignorando maiúsculas e acentos do início', () => {

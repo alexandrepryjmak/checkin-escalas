@@ -9,9 +9,9 @@ const menu = (page: Page) => page.getByRole('navigation', { name: 'Menu principa
 
 const casos: [string, string[]][] = [
   ['voluntario', ['Início', 'Histórico', 'Perfil']],
-  ['lider', ['Painel', 'Escalas', 'Relatório', 'Minhas escalas']],
-  ['consulta', ['Painel', 'Relatório', 'Minhas escalas']],
-  ['admin', ['Painel', 'Escalas', 'Relatório', 'Configurações', 'Minhas escalas']],
+  ['lider', ['Quem já chegou', 'Escalas', 'Participação', 'Minhas escalas']],
+  ['consulta', ['Quem já chegou', 'Participação', 'Minhas escalas']],
+  ['admin', ['Quem já chegou', 'Escalas', 'Participação', 'Configurações', 'Minhas escalas']],
   ['dono', ['Igrejas', 'Números']],
 ]
 
@@ -22,43 +22,43 @@ for (const [perfil, itens] of casos) {
   })
 }
 
-test('voluntário sem aceite vê o termo e o check-in fica indisponível', async ({ page }) => {
+test('voluntário sem aceite vê o termo e não consegue avisar a chegada', async ({ page }) => {
   await entrarComo(page, 'voluntario')
   await expect(page.getByRole('heading', { name: 'Termo de consentimento' })).toBeVisible()
   await expect(page.getByText('Texto em validação jurídica')).toBeVisible()
   // sem escala na janela não há botão; o bloqueio do botão com escala aberta está em checkin.spec.ts
-  await expect(page.getByText('Aceite o termo para liberar o check-in')).toBeVisible()
+  await expect(page.getByText('Aceite o termo para avisar sua chegada', { exact: true })).toBeVisible()
 })
 
-test('aceitar o termo libera o check-in e o Perfil permite revogar', async ({ page }) => {
+test('aceitar o termo libera o aviso de chegada e o Perfil permite revogar', async ({ page }) => {
   await entrarComo(page, 'voluntario')
   await page.getByRole('button', { name: 'Aceitar o termo' }).click()
-  await expect(page.getByText('Aceite o termo para liberar o check-in')).toHaveCount(0)
+  await expect(page.getByText('Aceite o termo para avisar sua chegada', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Termo de consentimento' })).toHaveCount(0)
 
   await menu(page).filter({ hasText: 'Perfil' }).click()
   await page.getByRole('button', { name: 'Revogar consentimento' }).click()
   await page.getByRole('button', { name: 'Confirmar revogação' }).click()
   await menu(page).filter({ hasText: 'Início' }).click()
-  await expect(page.getByText('Aceite o termo para liberar o check-in')).toBeVisible()
+  await expect(page.getByText('Aceite o termo para avisar sua chegada', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Termo de consentimento' })).toBeVisible()
 })
 
 test('as telas de gestão não pedem o termo', async ({ page }) => {
   await entrarComo(page, 'lider')
-  await expect(page.getByRole('heading', { name: 'Painel' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Quem já chegou' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Termo de consentimento' })).toHaveCount(0)
 })
 
-test('líder sem aceite: Painel livre, Minhas escalas pede o termo e libera depois', async ({ page }) => {
+test('líder sem aceite: Quem já chegou livre, Minhas escalas pede o termo e libera depois', async ({ page }) => {
   await entrarComo(page, 'lider')
-  await expect(page.getByRole('heading', { name: 'Painel' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Quem já chegou' })).toBeVisible()
   await menu(page).filter({ hasText: 'Minhas escalas' }).click()
   await expect(page.getByRole('heading', { name: 'Termo de consentimento' })).toBeVisible()
-  await expect(page.getByText('Aceite o termo para liberar o check-in')).toBeVisible()
+  await expect(page.getByText('Aceite o termo para avisar sua chegada', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Aceitar o termo' }).click()
-  await expect(page.getByText('Aceite o termo para liberar o check-in')).toHaveCount(0)
+  await expect(page.getByText('Aceite o termo para avisar sua chegada', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Perfil', exact: true })).toBeVisible()
-  await menu(page).filter({ hasText: 'Painel' }).click()
-  await expect(page.getByRole('heading', { name: 'Painel' })).toBeVisible()
+  await menu(page).filter({ hasText: 'Quem já chegou' }).click()
+  await expect(page.getByRole('heading', { name: 'Quem já chegou' })).toBeVisible()
 })

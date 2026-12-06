@@ -1,10 +1,10 @@
 import { instanteNoFuso, partesLocais, somarDias, type ItemEscala } from './escala'
 import type { Regras } from './regras'
-import type { Ponto, SituacaoEntrada, SituacaoSaida } from './tipos'
+import type { SituacaoEntrada, SituacaoSaida } from './tipos'
 
 /**
- * Um item de escala com o que os painéis precisam do registro de presença. `ponto` só vem preenchido quando
- * o banco deixou ver a localização exata (visão registros_visiveis); nunca é gravado em log, URL ou arquivo.
+ * Um item de escala com o que os painéis precisam do registro de chegada. Nunca traz coordenadas: o banco
+ * não as guarda. A distância de quem ainda não chegou vem nula quando o perfil não pode vê-la (visão registros_visiveis).
  */
 export type ItemPresenca = ItemEscala & {
   saida: SituacaoSaida
@@ -12,15 +12,14 @@ export type ItemPresenca = ItemEscala & {
   entradaEm: Date | null
   /** Horário do registro de saída. */
   saidaEm: Date | null
-  /** Distância, em metros, da última tentativa de entrada fora do local. */
+  /** Distância, em metros, do último toque em Cheguei. Fora do raio, aproximada aos 100 metros. */
   distanciaM: number | null
-  ponto: Ponto | null
 }
 
 export type PresencaPeriodo = { fuso: string; regras: Regras; itens: ItemPresenca[] }
 
 export type OpcoesPresenca = {
-  /** Lê também os registros (horários, distância e, quando permitido, o ponto). O relatório dispensa. */
+  /** Lê também os registros (horários e, quando permitido, a distância aproximada). O relatório dispensa. */
   registros: boolean
   /** Só estes ministérios (o líder passa os que lidera). Lista vazia: nada. Sem a opção: o que o perfil lê. */
   ministerioIds?: string[]
@@ -68,16 +67,28 @@ export function hojeNoFuso(fuso: string, agora: Date = new Date()): string {
   return partesLocais(agora, fuso).data
 }
 
+/** Situação de cada pessoa como o líder lê. Os valores internos seguem os do banco. */
 export const ROTULO_ENTRADA_PAINEL: Record<SituacaoEntrada, string> = {
-  presente: 'presente',
-  atrasado: 'atrasado',
-  fora_do_local: 'fora do local',
-  sem_resposta: 'sem resposta',
+  presente: 'chegou',
+  atrasado: 'chegou depois do início',
+  fora_do_local: 'a caminho',
+  sem_resposta: 'sem confirmação',
   aguardando: 'aguardando',
 }
 
-export const ROTULO_SAIDA_PAINEL: Record<Exclude<SituacaoSaida, 'aguardando'>, string> = {
+export const ROTULO_SAIDA_PAINEL: Record<SituacaoSaida, string> = {
+  aguardando: 'ainda no local',
   confirmada: 'saída confirmada',
-  encerrada_antes: 'encerrou antes',
-  nao_confirmada: 'saída não confirmada',
+  encerrada_antes: 'saiu antes do fim',
+  nao_confirmada: 'saída sem confirmação',
+}
+
+/**
+ * Distância aproximada de quem ainda não chegou, como o líder lê: "a cerca de 300 m do local" abaixo de 1 km,
+ * "a cerca de 2,4 km do local" a partir de 1 km (vírgula decimal, uma casa).
+ */
+export function rotuloDistancia(distanciaM: number): string {
+  if (distanciaM < 1000) return `a cerca de ${Math.round(distanciaM)} m do local`
+  const km = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(distanciaM / 1000)
+  return `a cerca de ${km} km do local`
 }

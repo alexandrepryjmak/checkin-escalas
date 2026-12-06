@@ -57,7 +57,7 @@ function TelaRelatorio({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; m
     let cancelado = false
     const { de: inicio, ate: fim } = limitesDoPeriodo(deVale, ateVale, fuso)
     dados
-      // o relatório só precisa das situações: sem registros, nenhuma coordenada chega aqui
+      // a participação só precisa das situações: sem registros, nenhuma distância chega aqui
       .listarPresenca(igrejaId, inicio, fim, { registros: false, ...(ministerioIdsDoLider ? { ministerioIds: ministerioIdsDoLider } : {}) })
       .then((r) => {
         if (cancelado) return
@@ -118,7 +118,7 @@ function TelaRelatorio({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; m
             ministerio: nomeMinisterio(i.ministerioId),
             pessoa: nomePessoa(i.vinculoId),
             entrada: capitalizar(ROTULO_ENTRADA_PAINEL[sit]),
-            saida: sit === 'presente' || sit === 'atrasado' ? (i.saida === 'aguardando' ? 'Aguardando' : capitalizar(ROTULO_SAIDA_PAINEL[i.saida])) : '',
+            saida: sit === 'presente' || sit === 'atrasado' ? capitalizar(ROTULO_SAIDA_PAINEL[i.saida]) : '',
           }
         })
     : []
@@ -138,7 +138,7 @@ function TelaRelatorio({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; m
 
   return (
     <>
-      <h2>Relatório</h2>
+      <h2>Participação nas escalas</h2>
       <div className="filtros">
         <label className="campo">
           De
@@ -178,9 +178,9 @@ function TelaRelatorio({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; m
             <button type="button" className="botao botao-primario" disabled={exportando} onClick={() => void exportar()}>Exportar em Excel</button>
           </div>
           <div className="tabela-rolagem">
-            <table aria-label="Presença por pessoa">
+            <table aria-label="Participação por pessoa">
               <thead>
-                <tr><th>Pessoa</th><th>Escalas</th><th>Presentes</th><th>Atrasados</th><th>Faltas</th><th>Presença</th></tr>
+                <tr><th>Pessoa</th><th>Escalas</th><th>Chegadas</th><th>Depois do início</th><th>Sem confirmação</th></tr>
               </thead>
               <tbody>
                 {resumo.map((p) => (
@@ -189,19 +189,18 @@ function TelaRelatorio({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; m
                     <td>{p.escalas}</td>
                     <td>{p.presentes}</td>
                     <td>{p.atrasados}</td>
-                    <td>{p.faltas}</td>
-                    <td>{p.percentual}%</td>
+                    <td>{p.semConfirmacao}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className="ajuda">Presença é presentes mais atrasados sobre as escalas. Escalas que ainda não fecharam a janela de check-in não entram na conta.</p>
+          <p className="ajuda">Chegadas conta quem avisou a chegada até o fim da tolerância. Depois do início conta quem chegou depois dela. Escalas que ainda aceitam a confirmação de chegada não entram na conta.</p>
           <h3>Detalhe</h3>
           <div className="tabela-rolagem">
             <table aria-label="Detalhe das escalas">
               <thead>
-                <tr><th>Data</th><th>Horário</th><th>Evento</th><th>Local</th><th>Ministério</th><th>Pessoa</th><th>Entrada</th><th>Saída</th></tr>
+                <tr><th>Data</th><th>Horário</th><th>Evento</th><th>Local</th><th>Ministério</th><th>Pessoa</th><th>Chegada</th><th>Saída</th></tr>
               </thead>
               <tbody>
                 {detalhe.slice(0, mostrar).map((l, k) => (

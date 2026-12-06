@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { distanciaMetros, dentroDoRaio } from '../src/shared/geo'
+import { distanciaAproximada, distanciaMetros, dentroDoRaio } from '../src/shared/geo'
 
 describe('distanciaMetros', () => {
   it('é zero para o mesmo ponto', () => {
@@ -23,5 +23,17 @@ describe('dentroDoRaio', () => {
 
   it('limita a precisão considerada a 150 m', () => {
     expect(dentroDoRaio(400, 2000, 100)).toBe(false)
+  })
+})
+
+describe('distanciaAproximada', () => {
+  it('arredonda aos 100 metros mais próximos', () => {
+    expect(distanciaAproximada(2001.5)).toBe(2000)
+    expect(distanciaAproximada(2350)).toBe(2400)
+    expect(distanciaAproximada(249)).toBe(200)
+  })
+  it('nunca guarda menos de 100 metros', () => {
+    expect(distanciaAproximada(101)).toBe(100)
+    expect(distanciaAproximada(30)).toBe(100)
   })
 })

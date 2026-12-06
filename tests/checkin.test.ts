@@ -15,8 +15,8 @@ const noLocal = { ...local, precisaoM: 10 }
 // cerca de 2 km ao norte (0,018 grau de latitude)
 const longe = { lat: local.lat + 0.018, lng: local.lng, precisaoM: 10 }
 
-function entrada(agora: Date, leitura: { lat: number; lng: number; precisaoM: number }, atual: SituacaoEntrada = 'aguardando', inicio = h('19:00'), fim = h('21:00')) {
-  return avaliarEntrada({ agora, inicio, fim, regras: REGRAS_PADRAO, local, leitura, atual })
+function entrada(agora: Date, leitura: { lat: number; lng: number; precisaoM: number }, atual: SituacaoEntrada = 'aguardando', inicio = h('19:00'), fim = h('21:00'), raioM = local.raioM) {
+  return avaliarEntrada({ agora, inicio, fim, regras: REGRAS_PADRAO, local: { ...local, raioM }, leitura, atual })
 }
 
 describe('relógio fixo', () => {
@@ -32,7 +32,7 @@ describe('avaliarEntrada', () => {
 
   it('marca presente dentro do raio antes do início', () => {
     const r = entrada(h('18:41'), noLocal)
-    expect(r).toMatchObject({ situacao: 'presente', guardarCoordenadas: false })
+    expect(r).toEqual({ situacao: 'presente', distanciaM: 0 })
   })
 
   it('marca atrasado depois da tolerância', () => {
@@ -48,15 +48,19 @@ describe('avaliarEntrada', () => {
     expect(entrada(h('20:00'), noLocal)).toMatchObject({ situacao: 'atrasado' })
   })
 
-  it('marca fora do local a 2 km e guarda as coordenadas', () => {
+  it('marca fora do local a 2 km com a distância arredondada aos 100 m e nada mais', () => {
     const r = entrada(h('18:55'), longe)
-    expect(r).toMatchObject({ situacao: 'fora_do_local', guardarCoordenadas: true })
-    expect('distanciaM' in r && r.distanciaM).toBeGreaterThan(1900)
-    expect('distanciaM' in r && Number.isInteger(r.distanciaM)).toBe(true)
+    expect(r).toEqual({ situacao: 'fora_do_local', distanciaM: 2000 })
+  })
+
+  it('logo fora do raio a distância guardada é no mínimo 100 m', () => {
+    // cerca de 120 m do centro, raio de 60 m e leitura precisa: fora do raio
+    const r = entrada(h('18:55'), { lat: local.lat, lng: local.lng + 0.0012, precisaoM: 5 }, 'aguardando', h('19:00'), h('21:00'), 60)
+    expect(r).toEqual({ situacao: 'fora_do_local', distanciaM: 100 })
   })
 
   it('permite nova tentativa no raio depois de fora do local', () => {
-    expect(entrada(h('19:05'), noLocal, 'fora_do_local')).toMatchObject({ situacao: 'presente', guardarCoordenadas: false })
+    expect(entrada(h('19:05'), noLocal, 'fora_do_local')).toEqual({ situacao: 'presente', distanciaM: 0 })
   })
 
   it('devolve já registrado quando já está presente ou atrasado', () => {

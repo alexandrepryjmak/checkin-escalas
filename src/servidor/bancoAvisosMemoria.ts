@@ -1,11 +1,14 @@
 import { selecionarAvisos } from '../shared/avisos'
-import type { Regras } from '../shared/regras'
+import { REGRAS_PADRAO, type Regras } from '../shared/regras'
 import type { BancoAvisos, CandidatoAviso, Inscricao } from './avisos'
 
 export type InscricaoMemoria = Inscricao & { usuarioId: string }
 
+/** Candidato guardado em memória; a antecedência do aviso vem de `regras`, como no banco real. */
+export type CandidatoMemoria = Omit<CandidatoAviso, 'avisoMin'>
+
 export type BancoAvisosMemoria = BancoAvisos & {
-  candidatos: CandidatoAviso[]
+  candidatos: CandidatoMemoria[]
   regras: Map<string, Regras>
   inscricoes: InscricaoMemoria[]
 }
@@ -27,7 +30,9 @@ export function criarBancoAvisosMemoria(): BancoAvisosMemoria {
       return selecionarAvisos(agora, ativos, b.regras)
     },
     async carregarDetalhes(itemIds) {
-      const copia = b.candidatos.filter((c) => itemIds.includes(c.id)).map((c) => ({ ...c }))
+      const copia = b.candidatos
+        .filter((c) => itemIds.includes(c.id))
+        .map((c) => ({ ...c, avisoMin: (b.regras.get(c.igrejaId) ?? REGRAS_PADRAO).avisoMin }))
       await Promise.resolve()
       return copia
     },

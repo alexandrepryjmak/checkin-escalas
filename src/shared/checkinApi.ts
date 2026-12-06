@@ -24,8 +24,8 @@ export type SituacaoToqueSaida = Extract<SituacaoSaida, 'confirmada' | 'encerrad
 export type RespostaEntrada = { situacao: SituacaoToqueEntrada; distanciaM: number }
 export type RespostaSaida = { situacao: SituacaoToqueSaida }
 
-/** Maior precisão (em metros) aceita na leitura; acima disso é guardado este valor. */
-export const PRECISAO_MAXIMA_GUARDADA_M = 100_000
+/** Maior imprecisão (em metros) considerada no cálculo; acima disso vale este valor. Nada da leitura é guardado. */
+export const PRECISAO_MAXIMA_LEITURA_M = 100_000
 
 /** Falha de check-in vista pelo cliente: o código da função, ou falha de rede ou do servidor. */
 export class ErroCheckin extends Error {

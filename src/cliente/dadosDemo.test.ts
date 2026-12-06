@@ -162,7 +162,7 @@ describe('dadosDemo, escala iniciada', () => {
   })
 })
 
-describe('dadosDemo, check-in pela mesma regra do servidor', () => {
+describe('dadosDemo, chegada pela mesma regra do servidor', () => {
   const TEMPLO = { lat: -26.2433, lng: -48.6384 }
 
   async function escalarDiego(inicio: Date): Promise<string> {
@@ -176,12 +176,13 @@ describe('dadosDemo, check-in pela mesma regra do servidor', () => {
     return itens[itens.length - 1].id
   }
 
-  it('no raio não guarda coordenadas; fora guarda', async () => {
+  it('nenhum registro guarda coordenadas; de longe fica só a distância arredondada', async () => {
     const id = await escalarDiego(new Date(Date.now() + 10 * 60_000))
     await dadosDemo.aceitarTermo(IGREJA_DEMO.id)
     expect(await dadosDemo.fazerCheckin(id, { lat: TEMPLO.lat + 0.018, lng: TEMPLO.lng, precisaoM: 10 })).toMatchObject({ situacao: 'fora_do_local' })
     expect(await dadosDemo.fazerCheckin(id, { ...TEMPLO, precisaoM: 10 })).toEqual({ situacao: 'presente', distanciaM: 0 })
-    expect(registrosDemo().map((r) => [r.situacao, r.lat])).toEqual([['fora_do_local', TEMPLO.lat + 0.018], ['presente', null]])
+    expect(registrosDemo().map((r) => [r.situacao, r.distanciaM])).toEqual([['fora_do_local', 2000], ['presente', 0]])
+    expect(JSON.stringify(registrosDemo())).not.toMatch(/lat|lng|precisao|-26\.|-48\./)
     const { itens } = await dadosDemo.listarMinhasEscalas(IGREJA_DEMO.id, 'vinculo-demo-diego', new Date(0))
     expect(itens[0]).toMatchObject({ entrada: 'presente', eventoNome: 'Culto de teste', localNome: 'Templo principal' })
     expect(itens[0].entradaEm).toBeInstanceOf(Date)
@@ -203,7 +204,7 @@ describe('dadosDemo, check-in pela mesma regra do servidor', () => {
     await expect(dadosDemo.fazerCheckin(id, { ...TEMPLO, precisaoM: 10 })).rejects.toMatchObject({ codigo: 'item_de_outra_pessoa' })
   })
 
-  it('check-out depois de revogar o termo funciona; novo check-in não', async () => {
+  it('a saída depois de revogar o termo funciona; nova chegada não', async () => {
     const id = await escalarDiego(new Date(Date.now() + 10 * 60_000))
     await dadosDemo.aceitarTermo(IGREJA_DEMO.id)
     await dadosDemo.fazerCheckin(id, { ...TEMPLO, precisaoM: 10 })
@@ -214,20 +215,20 @@ describe('dadosDemo, check-in pela mesma regra do servidor', () => {
     await expect(dadosDemo.fazerCheckin(outro, { ...TEMPLO, precisaoM: 10 })).rejects.toMatchObject({ codigo: 'sem_termo' })
   })
 
-  it('check-out sem entrada devolve sem_entrada', async () => {
+  it('a saída sem chegada devolve sem_entrada', async () => {
     const id = await escalarDiego(new Date(Date.now() + 10 * 60_000))
     await dadosDemo.aceitarTermo(IGREJA_DEMO.id)
     await expect(dadosDemo.fazerCheckout(id)).rejects.toMatchObject({ codigo: 'sem_entrada' })
   })
 })
 
-describe('dadosDemo, painel de presença', () => {
+describe('dadosDemo, quem já chegou', () => {
   const TEMPLO = { lat: -26.2433, lng: -48.6384 }
   const dia = new Date(Date.now() + 10 * 60_000)
   const de = new Date(dia.getTime() - 3600_000)
   const ate = new Date(dia.getTime() + 3 * 3600_000)
 
-  /** Diego (Louvor) e Elisa (Recepção) escalados; Diego tenta o check-in de longe. */
+  /** Diego (Louvor) e Elisa (Recepção) escalados; Diego toca em Cheguei de longe. */
   async function prepararForaDoLocal(): Promise<void> {
     definirPerfilDemo('admin')
     const evento = await dadosDemo.criarEvento(IGREJA_DEMO.id, 'Culto de teste')
@@ -242,27 +243,27 @@ describe('dadosDemo, painel de presença', () => {
     await dadosDemo.fazerCheckin(itens[0].id, { lat: TEMPLO.lat + 0.018, lng: TEMPLO.lng, precisaoM: 10 })
   }
 
-  it('administrador e líder veem o ponto de quem está fora do local; consulta nunca', async () => {
+  it('administrador e líder veem a distância aproximada de quem ainda não chegou; consulta nunca', async () => {
     await prepararForaDoLocal()
+    const diego = (r: { itens: { vinculoId: string; distanciaM: number | null }[] }) => r.itens.find((i) => i.vinculoId === 'vinculo-demo-diego')
     definirPerfilDemo('admin')
-    expect((await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate)).itens.find((i) => i.vinculoId === 'vinculo-demo-diego')?.ponto).toEqual({ lat: TEMPLO.lat + 0.018, lng: TEMPLO.lng })
+    expect(diego(await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate))?.distanciaM).toBe(2000)
     definirPerfilDemo('lider')
-    const doLider = await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate)
-    expect(doLider.itens.find((i) => i.vinculoId === 'vinculo-demo-diego')?.ponto).not.toBeNull()
+    expect(diego(await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate))?.distanciaM).toBe(2000)
     definirPerfilDemo('consulta')
     const daConsulta = await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate)
     expect(daConsulta.itens).toHaveLength(2)
-    expect(daConsulta.itens.every((i) => i.ponto === null)).toBe(true)
-    expect(JSON.stringify(daConsulta)).not.toContain('-26.')
+    expect(daConsulta.itens.every((i) => i.distanciaM === null)).toBe(true)
+    expect(JSON.stringify(daConsulta)).not.toMatch(/-26\.|"lat"|"lng"|ponto/)
   })
 
-  it('o local exato só vale para os perfis que a regra da igreja lista', async () => {
+  it('a distância aproximada só vale para os perfis que a regra da igreja lista', async () => {
     await prepararForaDoLocal()
     definirPerfilDemo('admin')
     await dadosDemo.salvarRegras(IGREJA_DEMO.id, { ...(await dadosDemo.lerRegras(IGREJA_DEMO.id)), localExatoPara: ['admin'] })
-    expect((await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate)).itens.some((i) => i.ponto !== null)).toBe(true)
+    expect((await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate)).itens.some((i) => i.distanciaM !== null)).toBe(true)
     definirPerfilDemo('lider')
-    expect((await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate)).itens.every((i) => i.ponto === null)).toBe(true)
+    expect((await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate)).itens.every((i) => i.distanciaM === null)).toBe(true)
   })
 
   it('líder só lê o próprio ministério; o período é [de, ate)', async () => {
@@ -274,14 +275,14 @@ describe('dadosDemo, painel de presença', () => {
     expect((await dadosDemo.listarPresenca(IGREJA_DEMO.id, dia, ate)).itens).toHaveLength(2)
   })
 
-  it('sem registros (relatório) não traz horário, distância nem ponto', async () => {
+  it('sem registros (participação) não traz horário nem distância', async () => {
     await prepararForaDoLocal()
     definirPerfilDemo('admin')
     const { itens } = await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate, { registros: false })
-    expect(itens.every((i) => i.ponto === null && i.distanciaM === null && i.entradaEm === null)).toBe(true)
+    expect(itens.every((i) => i.distanciaM === null && i.entradaEm === null)).toBe(true)
   })
 
-  it('a assinatura avisa quando um check-in acontece e para depois de cancelada', async () => {
+  it('a assinatura avisa quando uma chegada acontece e para depois de cancelada', async () => {
     let avisos = 0
     const cancelar = dadosDemo.assinarItens(IGREJA_DEMO.id, () => avisos++)
     await prepararForaDoLocal()

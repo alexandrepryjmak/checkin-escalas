@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => {
         manifest: {
           name: nome,
           short_name: nome.length > 12 ? 'Check-in' : nome,
-          description: 'Check-in e check-out de voluntários nas escalas.',
+          description: 'Confirmação de chegada dos voluntários nas escalas.',
           lang: 'pt-BR',
           dir: 'ltr',
           display: 'standalone',

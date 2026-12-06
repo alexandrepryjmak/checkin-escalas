@@ -105,9 +105,6 @@ export function criarBancoSupabase(cliente: ReturnType<typeof criarClienteServic
         p_situacao: e.situacao,
         p_em: e.em.toISOString(),
         p_distancia_m: e.distanciaM,
-        p_lat: e.coordenadas?.lat ?? null,
-        p_lng: e.coordenadas?.lng ?? null,
-        p_precisao_m: e.coordenadas?.precisaoM ?? null,
       })
       falhou('registrar_entrada', error)
       return data === true

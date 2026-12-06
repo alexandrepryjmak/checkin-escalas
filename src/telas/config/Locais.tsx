@@ -89,7 +89,7 @@ export function Locais({ igrejaId }: { igrejaId: string }) {
   return (
     <>
       <h3>Locais</h3>
-      <p className="ajuda">O voluntário só consegue fazer check-in perto de um local cadastrado, dentro do raio.</p>
+      <p className="ajuda">A chegada do voluntário só é confirmada perto de um local cadastrado, dentro do raio.</p>
       {locais.erro && <p role="alert" className="erro">{locais.erro}</p>}
       {locais.dados?.length === 0 && <p>Nenhum local cadastrado ainda.</p>}
       <ul className="lista">
