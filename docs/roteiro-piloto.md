@@ -69,7 +69,7 @@ Nos passos abaixo, "Android" é a Pessoa 1 e "iPhone" é a Pessoa 2, salvo quand
 | 22 | Em cada celular, toque em Sair | Volta à tela de entrada. Antes de sair, o app desligou os avisos deste aparelho | | | |
 | 23 | No SQL Editor, rode `select count(*) from checkin.inscricoes_push;` | O número volta a ser o anotado na Preparação, passo 8. Durante o teste ele era 2 a mais, por causa dos dois celulares com avisos ativos | | | |
 | 24 | O administrador cria uma nova escala para a Pessoa 1, começando em 15 minutos. Os dois celulares seguem com o app fechado e sem entrar | Nenhum dos dois celulares recebe aviso | | | |
-| 25 | No SQL Editor, rode `select tipo, situacao, distancia_m from checkin.registros order by em desc limit 10;` | A tabela não tem colunas de coordenadas (a consulta com `lat` daria erro). A linha `fora_do_local`, se existir, traz a distância em múltiplos de 100 | | | |
+| 25 | No SQL Editor, rode `select tipo, situacao, distancia_m from checkin.registros order by em desc limit 10;` | A tabela não tem colunas de coordenadas (a consulta com `lat` daria erro). Só a linha `fora_do_local`, se existir, traz a distância, em múltiplos de 100. As linhas de chegada (`presente`, `atrasado`) e de saída trazem a distância nula | | | |
 
 ## O que anotar
 

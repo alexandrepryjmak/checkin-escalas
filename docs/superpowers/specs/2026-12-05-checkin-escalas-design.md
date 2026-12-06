@@ -171,7 +171,7 @@ Nomes do esboço são inventados.
 Tabelas previstas: igrejas, pessoas, vínculos de pessoa com igreja e perfil, ministérios, locais, eventos, itens de escala, registros de chegada e saída, inscrições de aviso do celular, aceites do termo, regras da igreja e registro de ações.
 
 Decisões do Claude sobre os dados:
-- Cada toque em Cheguei guarda só o resultado, a hora e a distância até o local (fora do raio, arredondada aos 100 metros). As coordenadas não são guardadas em nenhum caso. Motivo: coletar o mínimo necessário.
+- Cada toque em Cheguei guarda só o resultado e a hora; quando a pessoa ainda não chegou (fora do raio), também a distância até o local, arredondada aos 100 metros. De quem chegou, nenhuma distância. As coordenadas não são guardadas em nenhum caso. Motivo: coletar o mínimo necessário.
 - Uma rotina diária apaga os registros mais antigos que o prazo de guarda da igreja.
 - Toda linha pertence a uma igreja. As regras de acesso ficam no banco (segurança por linha).
 
@@ -227,6 +227,6 @@ Todas de 05/12/2026, na conversa de especificação:
 O Alexandre viu as telas e pediu "menos cara de controle, mais cara de confirmar que o voluntário chegou ao local". Aprovou quatro decisões:
 
 1. Vocabulário e cores. Tudo o que a pessoa lê fala em chegada e saída: o botão é "Cheguei", a saída é "Estou saindo", o Painel passa a se chamar "Quem já chegou" e o Relatório, "Participação". As situações são lidas como "chegou", "chegou depois do início", "a caminho", "sem confirmação" e "aguardando". Não há vermelho em Quem já chegou: quem chegou tem marcador verde e os demais, cinza, sempre com o texto. Os nomes internos (situações no banco, rotas, funções e o nome do produto) continuam os mesmos.
-2. Nenhuma coordenada guardada. A leitura do celular serve só para calcular a distância e é descartada. Fica guardada a situação, a hora e a distância (fora do raio, arredondada aos 100 metros). O líder vê só a distância aproximada de quem ainda não chegou, sem mapa, e só quando a igreja permite. O mapa fica apenas na tela Locais, do administrador.
+2. Nenhuma coordenada guardada. A leitura do celular serve só para calcular a distância e é descartada. Fica guardada a situação, a hora e, só de quem tocou antes de chegar, a distância arredondada aos 100 metros. O líder vê só a distância aproximada de quem ainda não chegou, sem mapa, e só quando a igreja permite. O mapa fica apenas na tela Locais, do administrador.
 3. Participação mostra os números por pessoa (Escalas, Chegadas, Depois do início, Sem confirmação), sem percentual.
 4. A diferença entre chegar no horário e depois do início continua, com o novo nome.

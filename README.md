@@ -71,9 +71,9 @@ Escala que já começou não pode ser alterada nem apagada pelo app. Ela conta c
 
 ## Chegada e saída
 
-O voluntário vê as próprias escalas em Início. Na janela de chegada, toca em Cheguei e o app lê a localização uma vez. A leitura vai à função `checkin`, que calcula a distância até o local, decide e descarta a leitura:
+O voluntário vê as próprias escalas em Início. Na janela de chegada, toca em Cheguei e o app lê a localização uma vez a cada toque. A leitura vai à função `checkin`, que calcula a distância até o local, decide e descarta a leitura:
 
-- Dentro do raio, até o fim da tolerância: chegou (no banco, `presente`). Depois da tolerância: chegou depois do início (`atrasado`). A imprecisão da leitura, até 150 metros, é descontada a favor do voluntário. Fica guardada a distância em metros inteiros.
+- Dentro do raio, até o fim da tolerância: chegou (no banco, `presente`). Depois da tolerância: chegou depois do início (`atrasado`). A imprecisão da leitura, até 150 metros, é descontada a favor do voluntário. Nenhuma distância é guardada (o banco recusa distância em registro que não seja `fora_do_local`), e a resposta ao celular traz só a situação.
 - Fora do raio: a caminho (`fora_do_local`). Fica guardada só a distância arredondada aos 100 metros, no mínimo 100. O voluntário pode tocar de novo ao chegar, enquanto a janela estiver aberta.
 - Sem confirmação até o fechamento da janela: sem confirmação (`sem_resposta`). Quem estava a caminho e não tocou de novo também aparece como sem confirmação depois que a janela fecha.
 - Saída: o aviso na hora do fim leva ao botão Estou saindo, que também pode ser tocado antes do fim (saiu antes do fim, `encerrada_antes`). Sem toque, até uma hora depois do fim: saída sem confirmação (`nao_confirmada`).
@@ -154,13 +154,13 @@ Não dá para testar sem celular de verdade a entrega real de push (serviço do 
 
 ## Quem já chegou e Participação
 
-Quem já chegou (rota `/painel`): o líder, a consulta e o administrador escolhem uma data e, havendo mais de uma ocorrência no dia, a ocorrência. Veem os contadores (Chegaram, Chegaram depois do início, A caminho, Sem confirmação, Aguardando) e a lista agrupada por ministério, com a situação sempre em palavras. Quem chegou, no horário ou depois, tem o marcador verde; os demais, o cinza. Não há vermelho nem mapa. A tela se atualiza sozinha: assina o Supabase Realtime em `itens_escala` e também consulta o banco a cada 30 segundos, então o Realtime é um ganho e não uma exigência. De quem está a caminho, o administrador e o líder do ministério (se a igreja permitir em Regras de chegada) leem "a cerca de 300 m do local" ou "a cerca de 2,4 km do local". A consulta lê só "a caminho".
+Quem já chegou (rota `/painel`): o líder, a consulta e o administrador escolhem uma data e, havendo mais de uma ocorrência no dia, a ocorrência. Veem os contadores (Chegaram, Chegaram depois do início, A caminho, Sem confirmação, Aguardando) e a lista agrupada por ministério, com a situação sempre em palavras. Quem chegou, no horário ou depois, tem o marcador verde; os demais, o cinza. Não há vermelho nem mapa. A tela se atualiza sozinha: assina o Supabase Realtime em `itens_escala` e também consulta o banco a cada 30 segundos, então o Realtime é um ganho e não uma exigência. Só inclusões e alterações são assinadas: o Realtime não filtra exclusões por igreja, e um item apagado some na consulta seguinte. De quem está a caminho, o administrador e o líder do ministério (se a igreja permitir em Regras de chegada) leem "a cerca de 300 m do local", "a cerca de 2,4 km do local" ou "a cerca de 2 km do local". A consulta lê só "a caminho".
 
 Participação (rota `/relatorio`): período (padrão, 30 dias), ministério e pessoa filtram a tabela por pessoa (Escalas, Chegadas, Depois do início, Sem confirmação, sem percentual) e o detalhe das escalas. Exporta em Excel (exceljs, carregado só quando se exporta), com as planilhas Resumo e Detalhe, sem coordenadas, sem distância e sem e-mails. As leituras são feitas em páginas de 1000 linhas e supõem que o `max_rows` do PostgREST seja 1000 ou mais (guia `docs/publicacao.md`, passo 12). O líder só vê os ministérios que lidera, nas duas telas.
 
 ## Dono da plataforma
 
-Cria igrejas (nome, cidade, fuso e e-mail do administrador), ativa e desativa, e convida outro administrador quando o e-mail foi digitado errado. Em Números vê só contagens por igreja: pessoas ativas, escalas e chegadas dos últimos 30 dias. No app não lê pessoas, escalas, registros nem localização, e o único e-mail que conhece é o que ele mesmo digitou.
+Cria igrejas (nome, cidade, fuso e e-mail do administrador), ativa e desativa, e convida outro administrador quando o e-mail foi digitado errado. Em Números vê só contagens por igreja: pessoas ativas, escalas e chegadas dos últimos 30 dias (uma por escala com chegada confirmada; toques de longe não contam). No app não lê pessoas, escalas, registros nem localização, e o único e-mail que conhece é o que ele mesmo digitou.
 
 O e-mail do dono nunca pode ser membro de uma igreja. O banco recusa esse e-mail ao criar a igreja e ao convidar administrador, e `vincular_pessoa` não liga vínculo a ele. Quem é dono precisa de outra conta Google para administrar a própria igreja. Todo administrador que o dono acrescenta fica registrado no Registro da igreja.
 
@@ -208,7 +208,8 @@ O que o código faz, sem promessas além disso.
 
 - Quando a localização é lida: só no toque em Cheguei, dentro da janela da escala. Não há leitura em segundo plano, ao abrir o app nem em Estou saindo.
 - O que é enviado: a leitura (latitude, longitude e precisão) vai à função `checkin` a cada toque em Cheguei. A função calcula a distância, descarta a leitura e não a escreve em log.
-- O que é guardado: a situação, a hora e a distância até o local. Dentro do raio, em metros inteiros; fora dele, arredondada aos 100 metros. Nenhuma coordenada é guardada: a tabela `checkin.registros` não tem colunas de coordenadas (migração `0012_chegada.sql`).
+- O que é guardado: a situação e a hora. Só quando a pessoa tocou antes de chegar (fora do raio) fica também a distância até o local, arredondada aos 100 metros; de quem chegou e das saídas, nenhuma distância (a tabela tem uma restrição que recusa). Nenhuma coordenada é guardada: a tabela `checkin.registros` não tem colunas de coordenadas (migração `0012_chegada.sql`).
+- Quem vê se a pessoa chegou e o horário: os administradores da igreja, o líder do ministério do item e o perfil Consulta da igreja (só leitura).
 - Quem vê a distância de quem ainda não chegou: o administrador da igreja e o líder do ministério do item, na medida do que a igreja permitir em Regras de chegada (padrão: os dois). A consulta e o próprio voluntário não a veem, porque a visão `registros_visiveis` a devolve nula e os clientes não leem a coluna `distancia_m` direto da tabela. O dono da plataforma também não.
 - O dono da plataforma vê só contagens e a lista de igrejas. Não vê pessoas, escalas, registros nem localização.
 - Por quanto tempo: o prazo de guarda da igreja, 12 meses por padrão. Todo dia às 06:00 UTC o banco apaga registros e escalas que terminaram antes do prazo, além de eventos antigos sem escala e do registro de ações antigo.

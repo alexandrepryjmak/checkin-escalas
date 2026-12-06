@@ -57,7 +57,7 @@ Como conferir: com o site no ar, ao entrar no app não pode aparecer o erro `PGR
 select jobname, schedule from cron.job;
 ```
 
-Como conferir: devem aparecer duas linhas, `checkin-avisos` com `* * * * *` e `checkin-limpeza` com `0 6 * * *`. Se as duas existem, está pronto.
+Como conferir: devem aparecer duas linhas, `checkin-avisos` com `* * * * *` e `checkin-limpeza` com `0 6 * * *`. Se as duas existem, está pronto. Se a consulta der o erro `relation "cron.job" does not exist`, a extensão `pg_cron` não foi instalada: ligue-a (item 1) e siga o parágrafo abaixo.
 
 Se faltar alguma, quase sempre a extensão estava desligada quando as migrações rodaram. As migrações 0007 e 0010 não dão erro nesse caso, só deixam de agendar. Ligue a extensão e rode os dois comandos abaixo. Repetir não duplica a rotina, porque o mesmo nome troca a agenda.
 
@@ -270,7 +270,7 @@ select column_name from information_schema.columns
 select tipo, situacao, distancia_m from checkin.registros order by em desc limit 10;
 ```
 
-   A primeira consulta deve devolver só `id`, `igreja_id`, `item_id`, `tipo`, `situacao`, `em`, `distancia_m` e `criado_em`. Na segunda, a linha `fora_do_local` (a caminho) traz a distância em múltiplos de 100, e as linhas de saída trazem a distância nula.
+   A primeira consulta deve devolver só `id`, `igreja_id`, `item_id`, `tipo`, `situacao`, `em`, `distancia_m` e `criado_em`. Na segunda, só a linha `fora_do_local` (a caminho) traz a distância, em múltiplos de 100; as linhas de chegada (`presente`, `atrasado`) e de saída trazem a distância nula.
 
 2. Token vencido ou ausente recebe 401 da função `checkin` (a que grava chegada e saída). No terminal do computador:
 
@@ -323,3 +323,26 @@ select j.jobname, d.status, d.return_message, d.start_time
 10. Quem administra o projeto Supabase tem acesso técnico ao banco (situações, horários e distâncias; nenhuma coordenada de voluntário é guardada). Isso é um compromisso de organização, não de código. Escreva na política de privacidade quem tem esse acesso e para quê.
 
 11. Mapa e OpenStreetMap. O único mapa do app fica em Configurações, Locais, onde o administrador marca o ponto do local. Ele carrega as imagens do OpenStreetMap, que não recebe nenhum dado de voluntário. Confira que Quem já chegou não abre mapa.
+
+12. O `postgres` lê `auth.identities`. A função `checkin.email_google()` roda como `postgres` e reconhece o dono e cada vínculo pela identidade Google. Sem esse privilégio, ninguém entra no app.
+
+```sql
+select has_table_privilege('postgres', 'auth.identities', 'select');
+```
+
+   O esperado é `true`. Se vier `false`, pare e fale com o Claude antes do piloto.
+
+13. Nenhuma função do esquema `checkin` ficou aberta a quem não entrou. Os privilégios padrão do projeto podem ter dado execução a `anon` ou a todos.
+
+```sql
+select p.proname, pg_get_function_identity_arguments(p.oid) as argumentos
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+ where n.nspname = 'checkin'
+   and (has_function_privilege('anon', p.oid, 'execute')
+        or exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                    where a.grantee = 0 and a.privilege_type = 'EXECUTE'));
+```
+
+   O esperado é nenhuma linha. Se aparecer alguma, rode `revoke execute on function checkin.<nome>(<argumentos>) from public, anon;` para cada uma e repita a consulta.
+
+14. As duas rotinas existem mesmo quando a extensão foi ligada depois das migrações. Repita a consulta do passo 3 (`select jobname, schedule from cron.job;`). O erro `relation "cron.job" does not exist` também quer dizer que o `pg_cron` não está instalado: ligue a extensão e rode os dois `cron.schedule` do passo 3.
