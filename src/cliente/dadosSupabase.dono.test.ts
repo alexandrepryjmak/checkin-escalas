@@ -31,6 +31,8 @@ describe('dadosSupabase, dono da plataforma', () => {
     await expect(dadosSupabase.criarIgreja({ nome: 'X', cidade: '', fuso: 'Marte/Olimpo', emailAdmin: 'a@exemplo.com' })).rejects.toThrow('Fuso horário inválido')
     rpc.mockResolvedValueOnce({ data: null, error: { code: '42501', message: 'permission denied for function criar_igreja' } })
     await expect(dadosSupabase.definirIgrejaAtiva('i', false)).rejects.toThrow('Sem permissão para esta ação')
+    rpc.mockResolvedValueOnce({ data: null, error: { code: '42501', message: 'O dono da plataforma não pode ser administrador de uma igreja' } })
+    await expect(dadosSupabase.convidarAdmin('i', 'dono@plataforma.com')).rejects.toThrow('O dono da plataforma não pode ser administrador de uma igreja')
   })
   it('convidarAdmin e definirIgrejaAtiva chamam as funções com os argumentos certos', async () => {
     rpc.mockResolvedValue({ data: null, error: null })

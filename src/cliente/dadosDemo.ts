@@ -7,7 +7,7 @@ import { ErroCheckin, type RespostaEntrada, type RespostaSaida } from '../shared
 import type { MinhaEscala } from '../shared/minhasEscalas'
 import type { ItemPresenca } from '../shared/painel'
 import { VERSAO_TERMO } from '../shared/termo'
-import { emailAdminValido, MSG_EMAIL_ADMIN, MSG_IGREJA_NAO_ENCONTRADA, validarNovaIgreja, type IgrejaPlataforma, type NovaIgreja, type NumerosIgreja } from '../shared/plataforma'
+import { emailAdminValido, MSG_DONO_ADMIN, MSG_EMAIL_ADMIN, MSG_IGREJA_NAO_ENCONTRADA, validarNovaIgreja, type IgrejaPlataforma, type NovaIgreja, type NumerosIgreja } from '../shared/plataforma'
 import { registrarCheckin, type Banco, type EntradaCheckin } from '../servidor/checkin'
 import type { Dados } from './dados'
 import { MODO_DEMO, type PerfilId } from './demo'
@@ -132,6 +132,11 @@ const SEM_PERMISSAO = 'Sem permissão para esta ação'
 /** Só o dono da plataforma; o banco também recusa (42501). */
 function exigirDono(): void {
   if (perfilAtual !== 'dono') throw new Error(SEM_PERMISSAO)
+}
+
+/** Como o banco: o e-mail do dono nunca vira administrador de igreja. */
+function recusarDono(email: string): void {
+  if (normalizarEmail(email) === normalizarEmail(PESSOAS_DEMO.dono.email)) throw new Error(MSG_DONO_ADMIN)
 }
 
 const paraIgreja = ({ id, nome, cidade, fuso, ativa }: IgrejaPlataforma): IgrejaPlataforma => ({ id, nome, cidade, fuso, ativa })
@@ -482,6 +487,7 @@ export const dadosDemo: Dados = {
     exigirDono()
     const erros = validarNovaIgreja(nova)
     if (erros.length > 0) throw new Error(erros[0])
+    recusarDono(nova.emailAdmin)
     const id = novoId('igreja')
     gestao.igrejas.push({ id, nome: nova.nome.trim(), cidade: nova.cidade.trim(), fuso: nova.fuso.trim(), ativa: true, admins: new Set([normalizarEmail(nova.emailAdmin)]) })
     return id
@@ -489,6 +495,7 @@ export const dadosDemo: Dados = {
   async convidarAdmin(igrejaId, email) {
     exigirDono()
     if (!emailAdminValido(email)) throw new Error(MSG_EMAIL_ADMIN)
+    recusarDono(email)
     const igreja = gestao.igrejas.find((i) => i.id === igrejaId)
     if (!igreja) throw new Error(MSG_IGREJA_NAO_ENCONTRADA)
     igreja.admins.add(normalizarEmail(email))

@@ -96,6 +96,14 @@ test('adicionar administrador a uma igreja existente', async ({ page }) => {
   await expect(page.getByRole('table', { name: 'Números por igreja' }).getByRole('row', { name: /Igreja Exemplo/ }).getByRole('cell').nth(3)).toHaveText('2')
 })
 
+test('o e-mail do próprio dono é recusado como administrador e a tela avisa do Registro', async ({ page }) => {
+  await entrarComoDono(page)
+  await expect(page.getByText('Cada administrador que você adiciona fica registrado no Registro da igreja.')).toBeVisible()
+  await criar(page, 'Igreja Exemplo', 'igor.teles@exemplo.com')
+  await expect(page.getByRole('alert')).toContainText('O dono da plataforma não pode ser administrador de uma igreja')
+  await expect(page.getByRole('listitem').filter({ hasText: 'Igreja Exemplo' })).toHaveCount(0)
+})
+
 test('quem não é dono não abre Igrejas nem Números', async ({ page }) => {
   await page.goto('/?demo=1')
   for (const perfil of ['admin', 'lider', 'consulta', 'voluntario']) {

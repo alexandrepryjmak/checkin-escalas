@@ -7,7 +7,7 @@ import { CAMINHO_FUNCAO_CHECKIN, ErroCheckin, type CodigoErroCheckin, type Corpo
 import type { MinhaEscala } from '../shared/minhasEscalas'
 import type { ItemPresenca } from '../shared/painel'
 import { aceiteValido, VERSAO_TERMO } from '../shared/termo'
-import type { IgrejaPlataforma, NovaIgreja, NumerosIgreja } from '../shared/plataforma'
+import { MSG_DONO_ADMIN, type IgrejaPlataforma, type NovaIgreja, type NumerosIgreja } from '../shared/plataforma'
 import type { Dados } from './dados'
 import { ESQUEMA, obterCliente } from './supabase'
 
@@ -63,7 +63,7 @@ async function salvarPessoaRpc(igrejaId: string, id: string | null, pessoa: Nova
 /** Funções do dono: 22023 traz a mensagem clara do banco; 42501 é quem não é dono. */
 function falhouDono(contexto: string, erro: Falha): void {
   if (!erro) return
-  if (erro.code === '42501') throw new Error('Sem permissão para esta ação')
+  if (erro.code === '42501') throw new Error(erro.message.includes(MSG_DONO_ADMIN) ? MSG_DONO_ADMIN : 'Sem permissão para esta ação')
   if (erro.code === '22023') throw new Error(erro.message)
   falhou(contexto, erro)
 }

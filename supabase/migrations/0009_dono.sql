@@ -18,6 +18,17 @@ begin
   return v_email;
 end $$;
 
+-- O dono da plataforma não pode ser administrador (nem ter vínculo) em igreja nenhuma: senão leria nomes,
+-- escalas e localização por esse caminho. Vale para o e-mail normalizado, em criar_igreja e convidar_admin;
+-- vincular_pessoa (mais abaixo) é a segunda cerca.
+create function checkin.recusar_dono_como_admin(p_email text) returns void
+language plpgsql stable security definer set search_path = checkin, pg_temp as $$
+begin
+  if exists (select 1 from checkin.donos_plataforma d where lower(trim(d.email)) = p_email) then
+    raise exception 'O dono da plataforma não pode ser administrador de uma igreja' using errcode = '42501';
+  end if;
+end $$;
+
 -- ---------- Criar igreja ----------
 -- Numa transação só (a função inteira): a igreja, as regras padrão e o vínculo do administrador.
 -- O vínculo nasce sem usuário; vincular_pessoa liga quando a pessoa entrar com este e-mail.
@@ -44,6 +55,7 @@ begin
     raise exception 'Fuso horário inválido' using errcode = '22023';
   end if;
   v_email := checkin.email_do_dono(p_email_admin);
+  perform checkin.recusar_dono_como_admin(v_email);
 
   insert into checkin.igrejas (nome, cidade, fuso, ativa)
   values (v_nome, v_cidade, v_fuso, true)
@@ -54,6 +66,10 @@ begin
 
   insert into checkin.vinculos (igreja_id, nome, email, perfil, ativo)
   values (v_id, split_part(v_email, '@', 1), v_email, 'admin', true);
+
+  -- fica no Registro da igreja (log_acoes), visível ao administrador dela
+  insert into checkin.log_acoes (igreja_id, usuario_id, acao, alvo)
+  values (v_id, auth.uid(), 'Igreja criada pelo dono da plataforma', v_email);
 
   return v_id;
 end $$;
@@ -90,12 +106,17 @@ begin
     raise exception 'Só o dono da plataforma convida administradores' using errcode = '42501';
   end if;
   v_email := checkin.email_do_dono(p_email);
+  perform checkin.recusar_dono_como_admin(v_email);
   if not exists (select 1 from checkin.igrejas where id = p_igreja) then
     raise exception 'Igreja não encontrada' using errcode = '22023';
   end if;
   insert into checkin.vinculos (igreja_id, nome, email, perfil, ativo)
   values (p_igreja, split_part(v_email, '@', 1), v_email, 'admin', true)
   on conflict (igreja_id, (lower(trim(email)))) do update set perfil = 'admin', ativo = true;
+
+  -- todo convite fica no Registro da igreja, seja e-mail novo ou já cadastrado
+  insert into checkin.log_acoes (igreja_id, usuario_id, acao, alvo)
+  values (p_igreja, auth.uid(), 'Administrador adicionado pelo dono da plataforma', v_email);
 end $$;
 
 -- ---------- Números gerais ----------
@@ -123,10 +144,45 @@ begin
      order by g.nome, g.id;
 end $$;
 
+-- ---------- vincular_pessoa: o dono nunca ganha vínculo ----------
+-- Segunda cerca: mesmo que um administrador de igreja cadastre o e-mail do dono em Pessoas, o dono não é
+-- ligado a nenhum vínculo e a função não devolve nenhum para ele. Igual à da 0003 para todas as outras pessoas.
+create or replace function checkin.vincular_pessoa() returns setof checkin.vinculos
+language plpgsql security definer set search_path = checkin, pg_temp as $$
+declare
+  v_email text := lower(trim(coalesce(auth.jwt() ->> 'email', '')));
+begin
+  if auth.uid() is null then
+    raise exception 'Sem usuário autenticado' using errcode = '42501';
+  end if;
+
+  if v_email <> '' and exists (select 1 from checkin.donos_plataforma d where lower(trim(d.email)) = v_email) then
+    return;
+  end if;
+
+  if v_email <> '' then
+    update checkin.vinculos v
+       set usuario_id = auth.uid()
+     where lower(trim(v.email)) = v_email
+       and v.ativo
+       and (v.usuario_id is null or v.usuario_id = auth.uid())
+       and exists (select 1 from checkin.igrejas g where g.id = v.igreja_id and g.ativa)
+       and not exists (select 1 from checkin.vinculos o
+                        where o.igreja_id = v.igreja_id and o.usuario_id = auth.uid() and o.id <> v.id);
+  end if;
+
+  return query
+    select v.* from checkin.vinculos v
+      join checkin.igrejas g on g.id = v.igreja_id and g.ativa
+     where v.usuario_id = auth.uid() and v.ativo
+     order by g.nome, v.criado_em;
+end $$;
+
 -- ---------- Privilégios ----------
 -- Funções novas nascem executáveis por PUBLIC: fechar já, e abrir só para quem precisa.
 revoke execute on function
   checkin.email_do_dono(text),
+  checkin.recusar_dono_como_admin(text),
   checkin.criar_igreja(text, text, text, text),
   checkin.definir_igreja_ativa(uuid, boolean),
   checkin.convidar_admin(uuid, text),

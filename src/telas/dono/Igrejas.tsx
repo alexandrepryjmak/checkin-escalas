@@ -84,6 +84,7 @@ function ListaDeIgrejas() {
       <p className="ajuda">
         Você cria e ativa as igrejas. As pessoas, as escalas e a localização ficam visíveis só para cada igreja.
       </p>
+      <p className="ajuda">Cada administrador que você adiciona fica registrado no Registro da igreja.</p>
       {lista.erro && <p role="alert" className="erro">{lista.erro}</p>}
       {aviso && <p role="status" className="ok">{aviso}</p>}
       <ul className="lista">

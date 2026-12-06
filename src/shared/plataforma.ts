@@ -44,6 +44,7 @@ export const FUSOS_BRASIL: { id: string; rotulo: string }[] = [
 export const MSG_NOME_IGREJA = 'Informe o nome da igreja'
 export const MSG_FUSO_INVALIDO = 'Fuso horário inválido'
 export const MSG_EMAIL_ADMIN = 'Informe um e-mail válido para o administrador'
+export const MSG_DONO_ADMIN = 'O dono da plataforma não pode ser administrador de uma igreja'
 export const MSG_IGREJA_NAO_ENCONTRADA = 'Igreja não encontrada'
 
 /** Mesma regra do banco: algo antes do @, e um domínio com pelo menos um ponto. */

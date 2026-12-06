@@ -2,7 +2,7 @@
 -- O dono só vê contagens. Todos os nomes e e-mails são inventados.
 -- Igreja A = a0...01 (com dados), Igreja B = a0...02.
 begin;
-select plan(75);
+select plan(97);
 
 -- ===== Dados inventados (rodam como superusuário) =====
 insert into auth.users (id, email) values
@@ -202,6 +202,56 @@ select is((select count(*)::int from checkin.registros_visiveis), 0, 'dono lê 0
 select is((select count(*)::int from checkin.ministerios), 0, 'dono lê 0 ministérios no fim');
 select is_empty($$select usuario_id from checkin.vinculos$$, 'dono não lê usuario_id nem por coluna');
 select throws_ok($$update checkin.igrejas set ativa = false where id = 'a0000000-0000-0000-0000-000000000001'$$, '42501', null, 'ativa só muda pela função: nem o dono altera a coluna direto');
+reset role;
+
+-- ===== O dono não vira administrador de igreja =====
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000009","email":"dono@plataforma.com","role":"authenticated"}', true);
+select throws_ok($$select checkin.convidar_admin('a0000000-0000-0000-0000-000000000001', 'dono@plataforma.com')$$, '42501', 'O dono da plataforma não pode ser administrador de uma igreja', 'convidar_admin recusa o e-mail do próprio dono');
+select throws_ok($$select checkin.convidar_admin('a0000000-0000-0000-0000-000000000001', '  Dono@Plataforma.COM ')$$, '42501', 'O dono da plataforma não pode ser administrador de uma igreja', 'convidar_admin recusa o e-mail do dono com caixa e espaços');
+select throws_ok($$select checkin.criar_igreja('Igreja Dono', 'Cidade', 'America/Sao_Paulo', 'DONO@plataforma.com')$$, '42501', 'O dono da plataforma não pode ser administrador de uma igreja', 'criar_igreja recusa o e-mail do próprio dono');
+select is((select count(*)::int from checkin.igrejas where nome = 'Igreja Dono'), 0, 'a recusa não criou igreja');
+reset role;
+select is((select count(*)::int from checkin.vinculos where lower(trim(email)) = 'dono@plataforma.com'), 0, 'a recusa não criou vínculo para o dono');
+select is((select count(*)::int from checkin.log_acoes where alvo ilike '%dono@plataforma.com%'), 0, 'a recusa não gravou registro');
+
+-- segunda cerca: um administrador cadastra o e-mail do dono em Pessoas
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","email":"ana.admin@exemplo.com","role":"authenticated"}', true);
+select lives_ok($$insert into checkin.vinculos (igreja_id, nome, email, perfil, ativo) values ('a0000000-0000-0000-0000-000000000001', 'Igor Teles', 'dono@plataforma.com', 'admin', true)$$, 'o administrador da igreja A cadastra o e-mail do dono em Pessoas');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000009","email":"dono@plataforma.com","role":"authenticated"}', true);
+select is((select count(*)::int from checkin.vincular_pessoa()), 0, 'vincular_pessoa não devolve vínculo ao dono');
+select is((select count(*)::int from checkin.vinculos), 0, 'dono lê 0 vínculos mesmo com o e-mail cadastrado');
+select is((select count(*)::int from checkin.itens_escala), 0, 'dono lê 0 itens_escala mesmo com o e-mail cadastrado');
+select is((select count(*)::int from checkin.registros_visiveis), 0, 'dono lê 0 registros_visiveis mesmo com o e-mail cadastrado');
+select is(checkin.meu_perfil('a0000000-0000-0000-0000-000000000001')::text, null, 'dono não tem perfil na igreja A');
+reset role;
+select is((select usuario_id from checkin.vinculos where lower(email) = 'dono@plataforma.com'), null, 'o vínculo com o e-mail do dono ficou sem usuário');
+-- quem não é dono continua sendo ligado normalmente (mesma função)
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000007","email":"gabriela.admin@exemplo.com","role":"authenticated"}', true);
+select is((select count(*)::int from checkin.vincular_pessoa()), 1, 'vincular_pessoa segue devolvendo o vínculo de quem não é dono');
+reset role;
+
+-- ===== Convites ficam no Registro da igreja =====
+select is((select count(*)::int from checkin.log_acoes where igreja_id = current_setting('t.nova')::uuid and acao = 'Igreja criada pelo dono da plataforma' and alvo = 'novo.admin@igrejaexemplo.com'), 1, 'criar_igreja registrou a criação com o e-mail do administrador');
+select is((select count(*)::int from checkin.log_acoes where igreja_id = current_setting('t.nova')::uuid and acao = 'Administrador adicionado pelo dono da plataforma'), 3, 'os três convites da igreja nova ficaram registrados');
+select is((select count(*)::int from checkin.log_acoes where igreja_id = 'a0000000-0000-0000-0000-000000000002'), 1, 'o convite à igreja B (e-mail já cadastrado) também foi registrado, uma linha');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000009","email":"dono@plataforma.com","role":"authenticated"}', true);
+select lives_ok($$select checkin.convidar_admin('a0000000-0000-0000-0000-000000000002', 'quarto.admin@igrejaexemplo.com')$$, 'novo convite à igreja B');
+select is((select count(*)::int from checkin.log_acoes), 0, 'o dono não lê o Registro de nenhuma igreja');
+reset role;
+select results_eq($$select acao, alvo, usuario_id from checkin.log_acoes where igreja_id = 'a0000000-0000-0000-0000-000000000002' and alvo = 'quarto.admin@igrejaexemplo.com'$$,
+  $$values ('Administrador adicionado pelo dono da plataforma'::text, 'quarto.admin@igrejaexemplo.com'::text, '10000000-0000-0000-0000-000000000009'::uuid)$$,
+  'um convite grava exatamente uma linha, com o e-mail e o dono como autor');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000007","email":"gabriela.admin@exemplo.com","role":"authenticated"}', true);
+select is((select count(*)::int from checkin.log_acoes where alvo = 'quarto.admin@igrejaexemplo.com'), 1, 'o administrador da igreja B lê o registro do convite');
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","email":"ana.admin@exemplo.com","role":"authenticated"}', true);
+select is((select count(*)::int from checkin.log_acoes where alvo = 'quarto.admin@igrejaexemplo.com'), 0, 'o administrador de outra igreja não lê o registro');
 reset role;
 
 select * from finish();

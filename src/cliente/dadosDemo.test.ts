@@ -383,4 +383,13 @@ describe('dadosDemo, dono da plataforma', () => {
     definirPerfilDemo('dono')
     await expect(dadosDemo.definirIgrejaAtiva('nao-existe', false)).rejects.toThrow('Igreja não encontrada')
   })
+
+  it('o e-mail do dono nunca vira administrador, nem ao criar nem ao convidar', async () => {
+    definirPerfilDemo('dono')
+    const msg = 'O dono da plataforma não pode ser administrador de uma igreja'
+    await expect(dadosDemo.criarIgreja({ ...nova, emailAdmin: ' Igor.Teles@Exemplo.com ' })).rejects.toThrow(msg)
+    expect(await dadosDemo.listarIgrejas()).toHaveLength(1)
+    const id = await dadosDemo.criarIgreja(nova)
+    await expect(dadosDemo.convidarAdmin(id, 'igor.teles@exemplo.com')).rejects.toThrow(msg)
+  })
 })
