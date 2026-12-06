@@ -4,15 +4,18 @@ import { usarSessao } from '../../cliente/sessao'
 import { ROTULO_ENTRADA, ROTULO_SAIDA, type MinhaEscala } from '../../shared/minhasEscalas'
 import { rotuloData, rotuloHora } from '../gestao/formato'
 
-/** Escala que já terminou ainda aguardando entrada: para quem vê o histórico, ficou sem resposta. */
+/** Escala que já terminou ainda aguardando: para quem vê o histórico, ficou sem confirmação de chegada. */
 function rotuloEntrada(i: MinhaEscala): string {
   return i.entrada === 'aguardando' ? ROTULO_ENTRADA.sem_resposta : ROTULO_ENTRADA[i.entrada]
 }
 
 function rotuloSaida(i: MinhaEscala): string | null {
   if (i.entrada !== 'presente' && i.entrada !== 'atrasado') return null
-  return i.saida === 'aguardando' ? 'Saída não registrada' : ROTULO_SAIDA[i.saida]
+  return ROTULO_SAIDA[i.saida]
 }
+
+/** A hora só acompanha a chegada confirmada; de quem não chegou ela não diz nada. */
+const chegou = (i: MinhaEscala) => i.entrada === 'presente' || i.entrada === 'atrasado'
 
 export function Historico() {
   const dados = usarDados()
@@ -55,9 +58,9 @@ export function Historico() {
                 <div className="item-texto">
                   <span>
                     {rotuloEntrada(i)}
-                    {i.entradaEm && i.entrada !== 'aguardando' ? `, ${hora(i.entradaEm)}` : ''}
+                    {i.entradaEm && chegou(i) ? `, ${hora(i.entradaEm)}` : ''}
                   </span>
-                  {saida && <span>{saida}{i.saidaEm ? `, ${hora(i.saidaEm)}` : ''}</span>}
+                  {saida && <span>{saida}{i.saidaEm && (i.saida === 'confirmada' || i.saida === 'encerrada_antes') ? `, ${hora(i.saidaEm)}` : ''}</span>}
                 </div>
               </li>
             )

@@ -10,19 +10,25 @@ export function usarTermo() {
   const [aceito, setAceito] = useState<boolean | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  /** Falha ao ler o aceite: aceito fica nulo, e a tela precisa explicar e oferecer nova tentativa. */
+  const [erroLeitura, setErroLeitura] = useState<string | null>(null)
+  const [tentativa, setTentativa] = useState(0)
 
   useEffect(() => {
+    // outra igreja (ou nova tentativa): começa limpo
     setAceito(null)
+    setErro(null)
+    setErroLeitura(null)
     if (!igrejaId) return
     let cancelado = false
     dados
       .termoAceito(igrejaId)
       .then((a) => !cancelado && setAceito(a))
-      .catch(() => !cancelado && setErro('Não foi possível ler o seu aceite. Tente de novo.'))
+      .catch(() => !cancelado && setErroLeitura('Não foi possível conferir o seu aceite do termo.'))
     return () => {
       cancelado = true
     }
-  }, [dados, igrejaId])
+  }, [dados, igrejaId, tentativa])
 
   const mudar = useCallback(
     async (acao: (id: string) => Promise<void>, novo: boolean) => {
@@ -45,6 +51,8 @@ export function usarTermo() {
     aceito,
     ocupado,
     erro,
+    erroLeitura,
+    tentarDeNovo: () => setTentativa((n) => n + 1),
     aceitar: () => mudar((id) => dados.aceitarTermo(id), true),
     revogar: () => mudar((id) => dados.revogarTermo(id), false),
   }

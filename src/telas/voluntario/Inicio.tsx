@@ -21,10 +21,10 @@ const MENSAGEM_CHECKIN: Record<ErroCheckin['codigo'], string> = {
   leitura_invalida: 'A leitura da localização veio com problema. Tente de novo.',
   item_inexistente: 'Esta escala não existe mais.',
   item_de_outra_pessoa: 'Esta escala não está no seu nome.',
-  sem_termo: 'Aceite o termo para liberar o check-in.',
-  fora_da_janela: 'A janela de check-in não está aberta agora.',
-  ja_registrado: 'Este registro já tinha sido feito.',
-  sem_entrada: 'Faça o check-in antes de encerrar.',
+  sem_termo: 'Aceite o termo para avisar sua chegada.',
+  fora_da_janela: 'A confirmação de chegada não está aberta agora.',
+  ja_registrado: 'Isso já tinha sido registrado.',
+  sem_entrada: 'Avise sua chegada antes de avisar a saída.',
   falha_rede: 'Sem conexão. Confira a internet e tente de novo.',
   falha_interna: 'Não foi possível registrar agora. Tente de novo em instantes.',
 }
@@ -32,7 +32,7 @@ const MENSAGEM_CHECKIN: Record<ErroCheckin['codigo'], string> = {
 function InstrucoesPermissao() {
   return (
     <div role="alert" className="aviso-localizacao">
-      <p><strong>A localização está bloqueada para este site.</strong> Para fazer o check-in, libere a localização e toque de novo.</p>
+      <p><strong>A localização está bloqueada para este site.</strong> Para confirmar sua chegada, libere a localização e toque de novo.</p>
       <p><strong>Android (Chrome):</strong> toque no cadeado ao lado do endereço, depois em Permissões, e ative Localização.</p>
       <p><strong>iPhone (Safari):</strong> abra Ajustes, Privacidade e Segurança, Serviços de Localização, e ative para o Safari. Depois, no Safari, toque em aA ao lado do endereço, Ajustes do Site, e permita Localização.</p>
     </div>
@@ -88,23 +88,22 @@ function CartaoEscala({ item, carga, agora, liberado, ocupado, aviso, destaque, 
       </p>
 
       <div className="minha-escala-estado" aria-live="polite">
-        {estado.tipo === 'antes' && <p>Check-in abre às {hora(estado.abre)}</p>}
-        {estado.tipo === 'sem_resposta' && <p>Sem resposta</p>}
-        {estado.tipo === 'fora_do_local' && estado.janelaAberta && <p className="erro">Você está fora do local. Tente de novo ao chegar.</p>}
-        {estado.tipo === 'fora_do_local' && !estado.janelaAberta && <p>Registrado fora do local. A janela de check-in fechou.</p>}
+        {estado.tipo === 'antes' && <p>Você poderá avisar sua chegada a partir das {hora(estado.abre)}.</p>}
+        {estado.tipo === 'sem_resposta' && <p className="info">Sem confirmação de chegada</p>}
+        {estado.tipo === 'fora_do_local' && estado.janelaAberta && (
+          <p className="info">Parece que você ainda não está no local. Toque em Cheguei quando chegar.</p>
+        )}
+        {estado.tipo === 'fora_do_local' && !estado.janelaAberta && <p className="info">Sem confirmação de chegada</p>}
         {estado.tipo === 'presente' && (
           <p className="ok">
-            {estado.atrasado ? 'Presença confirmada com atraso' : 'Presença confirmada'}
-            {item.entradaEm ? ` às ${hora(item.entradaEm)}` : ''}
+            Chegada confirmada{item.entradaEm ? ` às ${hora(item.entradaEm)}` : ''}
+            {estado.atrasado ? ', depois do início' : ''}. Sua equipe já sabe que você está aqui.
           </p>
         )}
         {estado.tipo === 'presente' && (item.saida === 'confirmada' || item.saida === 'encerrada_antes') && (
-          <p className="ok">
-            Saída confirmada{item.saidaEm ? ` às ${hora(item.saidaEm)}` : ''}
-            {item.saida === 'encerrada_antes' ? ', antes do fim da escala.' : ''}
-          </p>
+          <p className="ok">Saída confirmada{item.saidaEm ? ` às ${hora(item.saidaEm)}` : ''}</p>
         )}
-        {estado.tipo === 'presente' && item.saida === 'nao_confirmada' && <p>Saída não confirmada</p>}
+        {estado.tipo === 'presente' && item.saida === 'nao_confirmada' && <p className="info">Saída sem confirmação</p>}
       </div>
 
       {podeEntrar && (
@@ -116,10 +115,10 @@ function CartaoEscala({ item, carga, agora, liberado, ocupado, aviso, destaque, 
           disabled={!liberado || ocupado}
           onClick={onCheckin}
         >
-          {ocupado ? 'Lendo a localização' : 'Fazer check-in'}
+          {ocupado ? 'Lendo a localização' : 'Cheguei'}
         </button>
       )}
-      {/* o termo trata da localização; o check-out não lê localização e fica disponível mesmo depois de revogar */}
+      {/* o termo trata da localização; a saída não lê localização e fica disponível mesmo depois de revogar */}
       {podeSair && (
         <button
           ref={destaque === 'saida' ? botaoRef : undefined}
@@ -129,7 +128,7 @@ function CartaoEscala({ item, carga, agora, liberado, ocupado, aviso, destaque, 
           disabled={ocupado}
           onClick={onCheckout}
         >
-          Encerrar
+          Estou saindo
         </button>
       )}
       {aviso && <MensagemAviso aviso={aviso} />}
@@ -139,7 +138,7 @@ function CartaoEscala({ item, carga, agora, liberado, ocupado, aviso, destaque, 
 
 export function Inicio() {
   const dados = usarDados()
-  const { aceito, ocupado: ocupadoTermo, erro: erroTermo, aceitar } = usarTermo()
+  const { aceito, ocupado: ocupadoTermo, erro: erroTermo, erroLeitura, tentarDeNovo, aceitar } = usarTermo()
   const { vinculoAtivo } = usarSessao()
   const gestor = vinculoAtivo?.perfil !== 'voluntario'
   const liberado = aceito === true
@@ -197,7 +196,7 @@ export function Inicio() {
     await recarregar()
   }
 
-  // check-out não usa localização
+  // a saída não usa localização
   async function checkout(itemId: string) {
     setOcupadoItem(itemId)
     avisar(itemId, undefined)
@@ -220,7 +219,13 @@ export function Inicio() {
         </p>
       )}
       <CartaoAvisos />
-      {aceito === false && <p className="ajuda">Aceite o termo para liberar o check-in</p>}
+      {aceito === false && <p className="ajuda">Aceite o termo para avisar sua chegada</p>}
+      {erroLeitura && (
+        <div role="alert" className="cartao" data-testid="erro-termo">
+          <p>{erroLeitura} Confira a internet e toque em Tentar de novo.</p>
+          <button type="button" className="botao" onClick={tentarDeNovo}>Tentar de novo</button>
+        </div>
+      )}
       {erroCarga && <p role="alert" className="erro">{erroCarga}</p>}
       {!carga && !erroCarga && <p>Carregando.</p>}
       {carga && carga.itens.length === 0 && <p className="cartao">Você não tem escalas próximas.</p>}

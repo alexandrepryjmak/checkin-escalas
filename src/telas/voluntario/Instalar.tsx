@@ -94,8 +94,8 @@ export function CartaoAvisos() {
 
   return (
     <section className="cartao" aria-labelledby="cartao-avisos" data-testid="cartao-avisos">
-      <h3 id="cartao-avisos">Receba o aviso na hora do check-in</h3>
-      <p>{estado === 'negado' ? TEXTO_ESTADO.negado : 'Ative os avisos para o celular lembrar você quando a janela de check-in abrir.'}</p>
+      <h3 id="cartao-avisos">Receba um aviso quando sua escala estiver para começar</h3>
+      <p>{estado === 'negado' ? TEXTO_ESTADO.negado : 'Ative os avisos para o celular lembrar você pouco antes de a sua escala começar.'}</p>
       <div className="acoes">
         {estado === 'inativo' && (
           <button type="button" className="botao botao-primario" disabled={ocupado} onClick={() => void ativar()}>

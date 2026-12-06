@@ -19,7 +19,7 @@ export type MinhaEscala = {
 
 export type MinhasEscalas = { fuso: string; regras: Regras; itens: MinhaEscala[] }
 
-/** Por quantas horas depois do fim o item continua em Início, para o check-out pelo aviso. */
+/** Por quantas horas depois do fim o item continua em Início, para avisar a saída pelo aviso. */
 export const HORAS_DEPOIS_DO_FIM = 6
 
 export type EstadoEscala =
@@ -41,17 +41,19 @@ export function estadoDaEscala(item: Pick<MinhaEscala, 'inicio' | 'fim' | 'entra
   return { tipo: 'aberta' }
 }
 
+/** Como o voluntário lê a chegada no Histórico (escala que já terminou). */
 export const ROTULO_ENTRADA: Record<SituacaoEntrada, string> = {
   aguardando: 'Aguardando',
-  presente: 'Presente',
-  atrasado: 'Presente com atraso',
-  fora_do_local: 'Fora do local',
-  sem_resposta: 'Sem resposta',
+  presente: 'Chegada confirmada',
+  atrasado: 'Chegada confirmada depois do início',
+  fora_do_local: 'Sem confirmação de chegada',
+  sem_resposta: 'Sem confirmação de chegada',
 }
 
+/** Como o voluntário lê a saída no Histórico. Sair antes do fim também é uma saída confirmada. */
 export const ROTULO_SAIDA: Record<SituacaoSaida, string> = {
-  aguardando: 'Saída aguardando',
+  aguardando: 'Saída sem confirmação',
   confirmada: 'Saída confirmada',
-  encerrada_antes: 'Encerrada antes do fim',
-  nao_confirmada: 'Saída não confirmada',
+  encerrada_antes: 'Saída confirmada',
+  nao_confirmada: 'Saída sem confirmação',
 }

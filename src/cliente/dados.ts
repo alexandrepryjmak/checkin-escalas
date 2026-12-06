@@ -33,9 +33,9 @@ export interface Dados {
   listarMinhasEscalas(igrejaId: string, vinculoId: string, desde: Date): Promise<MinhasEscalas>
   /** Meus itens que terminaram antes de `ate`, do mais recente ao mais antigo. Sem coordenadas. */
   listarMeuHistorico(igrejaId: string, vinculoId: string, ate: Date): Promise<{ fuso: string; itens: MinhaEscala[] }>
-  /** Só o servidor grava: chama a função de check-in. Falha com ErroCheckin. */
+  /** Cheguei: só o servidor grava. A leitura vai à função, que calcula a distância e a descarta. Falha com ErroCheckin. */
   fazerCheckin(itemId: string, leitura: Leitura): Promise<RespostaEntrada>
-  /** Check-out não usa localização. Falha com ErroCheckin. */
+  /** Estou saindo: não usa localização. Falha com ErroCheckin. */
   fazerCheckout(itemId: string): Promise<RespostaSaida>
 
   // ---- Avisos no celular (Web Push) ----
@@ -91,8 +91,8 @@ export interface Dados {
   // ---- Painel de presença e relatório (admin: toda a igreja; líder: só os ministérios que lidera; consulta: toda a igreja, só leitura) ----
   /**
    * Itens com início em [de, ate), do mais cedo ao mais tarde, com fuso e regras da igreja. Com `registros`
-   * (o padrão), traz horários, distância e o ponto de quem está fora do local, lido só pela visão
-   * registros_visiveis: o ponto vem nulo quando o banco não deixa o perfil ver. Com `ministerioIds`, a consulta já pede só esses ministérios. Pagina em vez de cortar.
+   * (o padrão), traz horários e distância, lidos só pela visão registros_visiveis: a distância de quem ainda
+   * não chegou vem nula quando o banco não deixa o perfil ver. Nunca há coordenadas. Com `ministerioIds`, a consulta já pede só esses ministérios. Pagina em vez de cortar.
    */
   listarPresenca(igrejaId: string, de: Date, ate: Date, opcoes?: OpcoesPresenca): Promise<PresencaPeriodo>
   /** Avisa quando algum item de escala da igreja muda (tempo real). Devolve a função que cancela a assinatura. */
@@ -107,7 +107,7 @@ export interface Dados {
   convidarAdmin(igrejaId: string, email: string): Promise<void>
   /** Desativar corta o acesso de todas as pessoas da igreja até a reativação. */
   definirIgrejaAtiva(igrejaId: string, ativa: boolean): Promise<void>
-  /** Uma linha por igreja: pessoas ativas, escalas e check-ins dos últimos 30 dias. */
+  /** Uma linha por igreja: pessoas ativas, escalas e chegadas dos últimos 30 dias. */
   lerNumerosGerais(): Promise<NumerosIgreja[]>
 
   listarLog(igrejaId: string): Promise<EntradaLog[]>

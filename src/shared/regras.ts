@@ -5,6 +5,7 @@ export type Regras = {
   fechaMin: number
   raioPadraoM: number
   guardaMeses: number
+  /** Quem vê a distância aproximada de quem ainda não chegou (coluna local_exato_para, nome mantido da 0001). */
   localExatoPara: ('admin' | 'lider')[]
 }
 
@@ -27,19 +28,19 @@ const inteiroNaoNegativo = (n: number) => Number.isInteger(n) && n >= 0
 export function validarRegras(r: Regras): string[] {
   const erros: string[] = []
   const minutos: [string, number][] = [
-    ['O aviso de entrada', r.avisoMin],
-    ['A abertura da janela', r.abreMin],
-    ['A tolerância de atraso', r.toleranciaMin],
-    ['O fechamento da janela', r.fechaMin],
+    ['O aviso antes do início', r.avisoMin],
+    ['O início do aviso de chegada', r.abreMin],
+    ['A tolerância para chegada no horário', r.toleranciaMin],
+    ['O fim da confirmação de chegada', r.fechaMin],
   ]
   for (const [nome, valor] of minutos) {
     if (!inteiroNaoNegativo(valor)) erros.push(`${nome} deve ser um número inteiro de minutos, zero ou maior.`)
   }
-  for (const [nome, valor] of [['O aviso de entrada', r.avisoMin], ['A abertura da janela', r.abreMin], ['O fechamento da janela', r.fechaMin]] as [string, number][]) {
+  for (const [nome, valor] of [['O aviso antes do início', r.avisoMin], ['O início do aviso de chegada', r.abreMin], ['O fim da confirmação de chegada', r.fechaMin]] as [string, number][]) {
     if (inteiroNaoNegativo(valor) && valor > MAX_MINUTOS_JANELA) erros.push(`${nome} não pode passar de ${MAX_MINUTOS_JANELA} minutos (24 horas).`)
   }
-  if (r.abreMin < r.avisoMin) erros.push('O aviso não pode sair antes da abertura da janela.')
-  if (r.fechaMin <= r.toleranciaMin) erros.push('O fechamento da janela deve ser depois da tolerância de atraso.')
+  if (r.abreMin < r.avisoMin) erros.push('O aviso não pode sair antes de o voluntário poder avisar a chegada.')
+  if (r.fechaMin <= r.toleranciaMin) erros.push('O fim da confirmação de chegada deve ser depois da tolerância para chegada no horário.')
   if (!Number.isFinite(r.raioPadraoM) || r.raioPadraoM < 20 || r.raioPadraoM > 5000) {
     erros.push('O raio padrão deve estar entre 20 e 5000 metros.')
   }
@@ -47,7 +48,7 @@ export function validarRegras(r: Regras): string[] {
     erros.push('A guarda dos registros deve estar entre 1 e 60 meses.')
   }
   if (!Array.isArray(r.localExatoPara) || r.localExatoPara.some((p) => p !== 'admin' && p !== 'lider')) {
-    erros.push('O local exato só pode ser visto por administrador e líder.')
+    erros.push('A distância aproximada só pode ser vista por administrador e líder.')
   }
   return erros
 }

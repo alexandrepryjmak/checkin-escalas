@@ -67,6 +67,8 @@ select {
 
 .ajuda { color: var(--cor-texto-suave); margin: 8px 0 0; }
 .erro { color: var(--cor-erro); }
+/* informação neutra para o voluntário (ainda não está no local, sem confirmação): nunca com cor de erro */
+.info { color: var(--cor-texto-suave); }
 .aviso-juridico {
   display: inline-block; background: var(--cor-aviso-fundo); color: var(--cor-aviso);
   border-radius: var(--raio); padding: 4px 10px; font-weight: 600; margin: 0 0 4px;
@@ -119,7 +121,7 @@ tr.inativa td { color: var(--cor-texto-suave); }
 .ok { color: #1c6b34; }
 .previa { border-top: 1px solid var(--cor-borda); margin-top: 12px; }
 
-/* ---- Check-in do voluntário ---- */
+/* ---- Chegada do voluntário ---- */
 .lista-escalas { list-style: none; padding: 0; margin: 0; }
 .minha-escala p { margin: 4px 0; }
 .minha-escala-evento { font-size: 1.1rem; }
@@ -134,7 +136,7 @@ tr.inativa td { color: var(--cor-texto-suave); }
 .passos-instalar li { margin-bottom: 0.5rem; }
 a.botao { display: inline-flex; align-items: center; text-decoration: none; }
 
-/* ---- Painel de presença e relatório ---- */
+/* ---- Quem já chegou e participação ---- */
 input[type='date'] {
   min-height: var(--altura-toque); font: inherit; color: var(--cor-texto);
   border: 1px solid var(--cor-borda); border-radius: var(--raio); padding: 0 10px; background: var(--cor-superficie);
@@ -148,19 +150,7 @@ input[type='date'] {
 .contadores strong { margin-left: 4px; }
 .linha-presenca { border-left-width: 6px; }
 .linha-presenca .estado { font-weight: 600; }
-.estado-presente { border-left-color: #1c6b34; }
-.estado-atrasado { border-left-color: #b36b00; }
-.estado-fora_do_local { border-left-color: var(--cor-erro); }
-.estado-sem_resposta { border-left-color: #6b2a8a; }
-.estado-aguardando { border-left-color: var(--cor-borda); }
+/* verde para quem chegou, no horário ou depois; cinza neutro para os demais. O texto sempre diz a situação */
+.marcador-chegou { border-left-color: #1c6b34; }
+.marcador-neutro { border-left-color: #9aa3ae; }
 .linha-presenca .estado-saida { color: var(--cor-texto-suave); font-weight: 400; }
-.botao-link { min-height: var(--altura-toque); padding: 0 12px; background: none; border: none; color: var(--cor-primaria); text-decoration: underline; }
-.janela-fundo {
-  position: fixed; inset: 0; background: rgba(28, 36, 48, 0.55); display: flex; align-items: center; justify-content: center;
-  padding: var(--espaco); z-index: 1000;
-}
-.janela {
-  background: var(--cor-superficie); border-radius: var(--raio); padding: var(--espaco); width: min(100%, 560px);
-  max-height: 100%; overflow-y: auto;
-}
-.janela h3 { margin-top: 0; }

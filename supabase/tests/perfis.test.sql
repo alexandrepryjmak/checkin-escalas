@@ -1,4 +1,4 @@
--- Permissões por perfil dentro da mesma igreja, coordenadas exatas e e-mail normalizado.
+-- Permissões por perfil dentro da mesma igreja, distância aproximada de quem ainda não chegou e e-mail normalizado.
 -- Igreja A = a0...01, Igreja B = a0...02. Todos os nomes são inventados.
 begin;
 select plan(72);
@@ -60,10 +60,10 @@ insert into checkin.itens_escala (id, igreja_id, evento_id, ministerio_id, vincu
   ('60000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000005', '40000000-0000-0000-0000-000000000001', '2026-12-06 22:00+00', '2026-12-07 00:00+00', 'presente'),
   ('60000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000002', '50000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000008', '40000000-0000-0000-0000-000000000002', '2026-12-06 22:00+00', '2026-12-07 00:00+00', 'fora_do_local');
 
-insert into checkin.registros (id, igreja_id, item_id, tipo, situacao, em, distancia_m, lat, lng, precisao_m) values
-  ('70000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001', 'entrada', 'fora_do_local', '2026-12-06 21:55+00', 2000, -26.2500, -48.6400, 20),
-  ('70000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000002', 'entrada', 'presente',      '2026-12-06 21:41+00', 30,   null,     null,     15),
-  ('70000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000003', 'entrada', 'fora_do_local', '2026-12-06 21:50+00', 2500, -27.0300, -49.0300, 25);
+insert into checkin.registros (id, igreja_id, item_id, tipo, situacao, em, distancia_m) values
+  ('70000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001', 'entrada', 'fora_do_local', '2026-12-06 21:55+00', 2000),
+  ('70000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000002', 'entrada', 'presente',      '2026-12-06 21:41+00', null),
+  ('70000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000003', 'entrada', 'fora_do_local', '2026-12-06 21:50+00', 2500);
 
 insert into checkin.inscricoes_push (usuario_id, endpoint, chaves) values
   ('10000000-0000-0000-0000-000000000004', 'https://push.exemplo.com/diego', '{"p256dh":"x","auth":"y"}'),
@@ -86,10 +86,10 @@ select is(checkin.lidero('30000000-0000-0000-0000-000000000001'), true, 'lidero(
 select is(checkin.lidero('30000000-0000-0000-0000-000000000002'), false, 'lidero(Recepção A) é falso');
 select is((select array_agg(id order by id) from checkin.vinculos), array['20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004','20000000-0000-0000-0000-000000000006']::uuid[], 'líder lê o próprio vínculo e os do ministério que lidera');
 select is((select array_agg(id order by id) from checkin.registros_visiveis), array['70000000-0000-0000-0000-000000000001']::uuid[], 'líder lê só registros dos itens do seu ministério');
-select is((select lat from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000001'), -26.25::double precision, 'líder do ministério recebe lat preenchido para registro fora_do_local');
-select is(checkin.pode_ver_local_exato('60000000-0000-0000-0000-000000000001'), true, 'pode_ver_local_exato verdadeiro para item do ministério que lidera');
-select is(checkin.pode_ver_local_exato('60000000-0000-0000-0000-000000000002'), false, 'pode_ver_local_exato falso para item de outro ministério');
-select throws_ok($$select lat from checkin.registros$$, '42501', null, 'ninguém lê lat direto da tabela registros');
+select is((select distancia_m from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000001'), 2000, 'líder do ministério recebe a distância do registro fora_do_local');
+select is(checkin.pode_ver_distancia('60000000-0000-0000-0000-000000000001'), true, 'pode_ver_distancia verdadeiro para item do ministério que lidera');
+select is(checkin.pode_ver_distancia('60000000-0000-0000-0000-000000000002'), false, 'pode_ver_distancia falso para item de outro ministério');
+select throws_ok($$select distancia_m from checkin.registros$$, '42501', null, 'ninguém lê a distância direto da tabela registros');
 select ok((select count(*) from checkin.locais) = 1 and (select count(*) from checkin.eventos) = 1 and (select count(*) from checkin.ministerios) = 2, 'líder lê locais, eventos e ministérios da igreja');
 select lives_ok($$insert into checkin.itens_escala (igreja_id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim) values ('a0000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000004', '40000000-0000-0000-0000-000000000001', '2026-12-13 22:00+00', '2026-12-14 00:00+00')$$, 'líder cria item no ministério que lidera');
 select throws_ok($$insert into checkin.itens_escala (igreja_id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim) values ('a0000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000005', '40000000-0000-0000-0000-000000000001', '2026-12-13 22:00+00', '2026-12-14 00:00+00')$$, '42501', null, 'líder não cria item em ministério que não lidera');
@@ -105,18 +105,18 @@ select is_empty($$update checkin.eventos set nome = 'Renomeado' where id = '5000
 select is_empty($$delete from checkin.eventos where id = '50000000-0000-0000-0000-000000000001' returning id$$, 'líder não apaga evento');
 reset role;
 
--- regra da igreja A passa a mostrar local exato só ao admin
+-- regra da igreja A passa a mostrar a distância aproximada só ao admin
 update checkin.regras_igreja set local_exato_para = '{admin}' where igreja_id = 'a0000000-0000-0000-0000-000000000001';
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000002","email":"bruno.lider@exemplo.com","role":"authenticated"}', true);
-select is((select lat from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000001'), null, 'líder recebe lat nulo quando lider não está em local_exato_para');
+select is((select distancia_m from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000001'), null, 'líder recebe distância nula quando lider não está em local_exato_para');
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","email":"ana.admin@exemplo.com","role":"authenticated"}', true);
-select is((select lng from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000001'), -48.64::double precision, 'admin continua recebendo lng quando admin está em local_exato_para');
+select is((select distancia_m from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000001'), 2000, 'admin continua recebendo a distância quando admin está em local_exato_para');
 reset role;
 update checkin.regras_igreja set local_exato_para = '{lider}' where igreja_id = 'a0000000-0000-0000-0000-000000000001';
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","email":"ana.admin@exemplo.com","role":"authenticated"}', true);
-select is((select lat from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000001'), null, 'admin recebe lat nulo quando admin não está em local_exato_para');
+select is((select distancia_m from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000001'), null, 'admin recebe distância nula quando admin não está em local_exato_para');
 reset role;
 update checkin.regras_igreja set local_exato_para = '{admin,lider}' where igreja_id = 'a0000000-0000-0000-0000-000000000001';
 
@@ -126,9 +126,9 @@ select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-0000000
 select is((select count(*)::int from checkin.itens_escala), 3, 'consulta lê os itens da igreja (2 iniciais e 1 criado pelo líder)');
 select is((select count(*)::int from checkin.vinculos), 6, 'consulta lê os vínculos da igreja');
 select is((select count(*)::int from checkin.registros_visiveis), 2, 'consulta lê os registros da igreja');
-select is((select lat from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000001'), null, 'consulta recebe lat nulo em registros_visiveis');
-select is((select lng from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000001'), null, 'consulta recebe lng nulo em registros_visiveis');
-select is(checkin.pode_ver_local_exato('60000000-0000-0000-0000-000000000001'), false, 'pode_ver_local_exato falso para consulta');
+select is((select distancia_m from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000001'), null, 'consulta recebe distância nula no registro fora_do_local');
+select is((select distancia_m from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000002'), null, 'consulta não recebe distância de quem chegou (nenhuma é guardada)');
+select is(checkin.pode_ver_distancia('60000000-0000-0000-0000-000000000001'), false, 'pode_ver_distancia falso para consulta');
 select throws_ok($$insert into checkin.itens_escala (igreja_id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim) values ('a0000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000004', '40000000-0000-0000-0000-000000000001', '2026-12-13 22:00+00', '2026-12-14 00:00+00')$$, '42501', null, 'consulta não cria item');
 select is_empty($$update checkin.vinculos set nome = 'Outro' returning id$$, 'consulta não altera vínculos');
 select is((select count(*)::int from checkin.log_acoes), 0, 'consulta não lê log_acoes');
@@ -137,7 +137,7 @@ reset role;
 -- ---------- Admin (Ana Souza) ----------
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","email":"ana.admin@exemplo.com","role":"authenticated"}', true);
-select is((select lat from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000001'), -26.25::double precision, 'admin recebe lat preenchido com a regra padrão');
+select is((select distancia_m from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000001'), 2000, 'admin recebe a distância com a regra padrão');
 select is((select count(*)::int from checkin.log_acoes), 1, 'admin lê log_acoes da igreja');
 select lives_ok($$insert into checkin.locais (igreja_id, nome, lat, lng, raio_m) values ('a0000000-0000-0000-0000-000000000001', 'Salão', -26.0, -48.0, 80)$$, 'admin cria local');
 insert into checkin.itens_escala (igreja_id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim)
@@ -176,7 +176,7 @@ select is((select array_agg(distinct vinculo_id) from checkin.itens_escala), arr
 select is((select count(*)::int from checkin.itens_escala where id = '60000000-0000-0000-0000-000000000002'), 0, 'voluntário não lê o item de outra voluntária');
 select is((select array_agg(id) from checkin.vinculos), array['20000000-0000-0000-0000-000000000004']::uuid[], 'voluntário lê só o próprio vínculo');
 select is((select array_agg(id) from checkin.registros_visiveis), array['70000000-0000-0000-0000-000000000001']::uuid[], 'voluntário lê só os próprios registros');
-select is((select lat from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000001'), null, 'voluntário recebe lat nulo');
+select is((select distancia_m from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000001'), null, 'voluntário não recebe a distância do próprio registro fora_do_local');
 select ok((select count(*) from checkin.locais) = 1 and (select count(*) from checkin.eventos) = 1, 'voluntário lê o local e o evento dos próprios itens');
 select throws_ok($$update checkin.itens_escala set entrada = 'presente' where id = '60000000-0000-0000-0000-000000000001'$$, '42501', null, 'voluntário não forja presença no próprio item');
 select is_empty($$update checkin.itens_escala set fim = fim + interval '1 hour' where id = '60000000-0000-0000-0000-000000000001' returning id$$, 'voluntário não altera horário do próprio item');

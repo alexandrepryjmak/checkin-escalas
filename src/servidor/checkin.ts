@@ -2,7 +2,7 @@
 // (netlify/functions/checkin.ts) só liga esta lógica ao banco real e ao token do pedido.
 import { avaliarEntrada, avaliarSaida } from '../shared/checkin'
 import {
-  PRECISAO_MAXIMA_GUARDADA_M,
+  PRECISAO_MAXIMA_LEITURA_M,
   type CodigoErroCheckin,
   type RespostaEntrada,
   type RespostaSaida,
@@ -37,15 +37,10 @@ export interface Banco {
   termoVigente(usuarioId: string, igrejaId: string, versao: string): Promise<boolean>
   /**
    * Gravação atômica: muda a entrada só se ela ainda é aguardando ou fora_do_local e, só então,
-   * acrescenta o registro. Devolve se teve efeito. Coordenadas só vêm com fora_do_local.
+   * acrescenta o registro. Devolve se teve efeito. Nunca recebe coordenadas: só a situação, a hora e, apenas
+   * em fora_do_local, a distância aproximada (nula nos demais casos).
    */
-  aplicarEntrada(e: {
-    itemId: string
-    situacao: SituacaoToqueEntrada
-    em: Date
-    distanciaM: number
-    coordenadas: { lat: number; lng: number; precisaoM: number } | null
-  }): Promise<boolean>
+  aplicarEntrada(e: { itemId: string; situacao: SituacaoToqueEntrada; em: Date; distanciaM: number | null }): Promise<boolean>
   /** Gravação atômica: muda a saída só se ela é aguardando e houve entrada; devolve se teve efeito. */
   aplicarSaida(e: { itemId: string; situacao: SituacaoToqueSaida; em: Date }): Promise<boolean>
 }
@@ -68,13 +63,16 @@ const falha = (status: 400 | 401 | 403 | 404 | 409, erro: CodigoErroCheckin): Re
 
 const numero = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
-/** Valida a leitura de entrada; devolve nulo quando é inválida. */
+/**
+ * Valida a leitura de entrada; devolve nulo quando é inválida. A leitura só serve para calcular a distância
+ * neste pedido: não é gravada, não é devolvida e nunca vai para log.
+ */
 function lerLeitura(e: EntradaCheckin): { lat: number; lng: number; precisaoM: number } | null {
   const { lat, lng, precisaoM } = e
   if (!numero(lat) || lat < -90 || lat > 90) return null
   if (!numero(lng) || lng < -180 || lng > 180) return null
   if (!numero(precisaoM) || precisaoM < 0) return null
-  return { lat, lng, precisaoM: Math.min(precisaoM, PRECISAO_MAXIMA_GUARDADA_M) }
+  return { lat, lng, precisaoM: Math.min(precisaoM, PRECISAO_MAXIMA_LEITURA_M) }
 }
 
 /**
@@ -107,16 +105,12 @@ export async function registrarCheckin(banco: Banco, e: EntradaCheckin): Promise
   const r = avaliarEntrada({ agora: e.agora, inicio: item.inicio, fim: item.fim, regras, local: item.local, leitura: leitura!, atual: item.entrada })
   if ('erro' in r) return falha(409, r.erro)
   const situacao = r.situacao as SituacaoToqueEntrada
-  const gravou = await banco.aplicarEntrada({
-    itemId: item.id,
-    situacao,
-    em: e.agora,
-    distanciaM: r.distanciaM,
-    coordenadas: r.guardarCoordenadas ? { lat: leitura!.lat, lng: leitura!.lng, precisaoM: Math.round(leitura!.precisaoM) } : null,
-  })
+  // a leitura acaba aqui: o banco recebe só a situação, a hora e, de quem ainda não chegou, a distância aproximada
+  const distanciaM = situacao === 'fora_do_local' ? r.distanciaM : null
+  const gravou = await banco.aplicarEntrada({ itemId: item.id, situacao, em: e.agora, distanciaM })
   // perdeu a corrida para outro toque do mesmo item
   if (!gravou) return falha(409, 'ja_registrado')
-  return { status: 200, corpo: { situacao, distanciaM: r.distanciaM } }
+  return { status: 200, corpo: { situacao } }
 }
 
 export type Autenticador = (req: Request) => Promise<{ usuarioId: string; email: string }>

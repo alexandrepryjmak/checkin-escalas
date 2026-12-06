@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 type Chamada = { tabela: string; filtros: string[]; args: unknown[][]; de?: number; ate?: number }
 const chamadas: Chamada[] = []
 let tabelas: Record<string, Record<string, unknown>[]> = {}
-const canais: { filtro: unknown; removido: boolean; aoMudar: () => void }[] = []
+const canais: { filtros: unknown[]; removido: boolean; aoMudar: () => void }[] = []
 
 function consulta(tabela: string) {
   const c: Chamada = { tabela, filtros: [], args: [] }
@@ -27,10 +27,10 @@ vi.mock('./supabase', () => ({
   obterCliente: () => ({
     from: consulta,
     channel: () => {
-      const canal = { filtro: null as unknown, removido: false, aoMudar: () => {} }
+      const canal = { filtros: [] as unknown[], removido: false, aoMudar: () => {} }
       canais.push(canal)
       const api = {
-        on(_tipo: string, filtro: unknown, cb: () => void) { canal.filtro = filtro; canal.aoMudar = cb; return api },
+        on(_tipo: string, filtro: unknown, cb: () => void) { canal.filtros.push(filtro); canal.aoMudar = cb; return api },
         subscribe() { return api },
       }
       return api
@@ -56,31 +56,31 @@ describe('dadosSupabase.listarPresenca', () => {
   const de = new Date('2027-01-10T03:00:00Z')
   const ate = new Date('2027-01-11T03:00:00Z')
 
-  it('lê os registros só pela visão registros_visiveis e entrega o ponto quando o banco o devolve', async () => {
+  it('lê os registros só pela visão registros_visiveis, sem pedir coordenadas, e entrega a distância que o banco devolve', async () => {
     tabelas.itens_escala = [linhaItem(1)]
-    tabelas.registros_visiveis = [
-      { id: 'r1', item_id: 'i1', tipo: 'entrada', em: '2027-01-10T20:50:00Z', distancia_m: 1998, lat: -26.2613, lng: -48.6384 },
-    ]
+    tabelas.registros_visiveis = [{ id: 'r1', item_id: 'i1', tipo: 'entrada', em: '2027-01-10T20:50:00Z', distancia_m: 2000 }]
     const r = await dadosSupabase.listarPresenca('igreja', de, ate)
     expect(chamadas.map((c) => c.tabela)).not.toContain('registros')
-    expect(chamadas.map((c) => c.tabela)).toContain('registros_visiveis')
-    expect(r.itens[0]).toMatchObject({ distanciaM: 1998, ponto: { lat: -26.2613, lng: -48.6384 } })
+    const c = chamadas.find((x) => x.tabela === 'registros_visiveis')!
+    expect(String(c.args[0][0])).not.toMatch(/lat|lng|precisao/)
+    expect(r.itens[0]).toMatchObject({ distanciaM: 2000 })
+    expect(Object.keys(r.itens[0])).not.toContain('ponto')
     expect(r.itens[0].entradaEm).toEqual(new Date('2027-01-10T20:50:00Z'))
   })
 
-  it('lat e lng nulos (perfil sem permissão) não geram ponto', async () => {
+  it('distância nula (perfil sem permissão) chega nula', async () => {
     tabelas.itens_escala = [linhaItem(1)]
-    tabelas.registros_visiveis = [{ id: 'r1', item_id: 'i1', tipo: 'entrada', em: '2027-01-10T20:50:00Z', distancia_m: 1998, lat: null, lng: null }]
-    expect((await dadosSupabase.listarPresenca('igreja', de, ate)).itens[0].ponto).toBeNull()
+    tabelas.registros_visiveis = [{ id: 'r1', item_id: 'i1', tipo: 'entrada', em: '2027-01-10T20:50:00Z', distancia_m: null }]
+    expect((await dadosSupabase.listarPresenca('igreja', de, ate)).itens[0].distanciaM).toBeNull()
   })
 
-  it('o último registro de entrada vale: quem entrou depois no raio já não tem ponto', async () => {
+  it('o último registro de entrada vale: quem chegou depois fica sem distância', async () => {
     tabelas.itens_escala = [linhaItem(1)]
     tabelas.registros_visiveis = [
-      { id: 'r1', item_id: 'i1', tipo: 'entrada', em: '2027-01-10T20:50:00Z', distancia_m: 1998, lat: -26.2613, lng: -48.6384 },
-      { id: 'r2', item_id: 'i1', tipo: 'entrada', em: '2027-01-10T21:05:00Z', distancia_m: 0, lat: null, lng: null },
+      { id: 'r1', item_id: 'i1', tipo: 'entrada', em: '2027-01-10T20:50:00Z', distancia_m: 2000 },
+      { id: 'r2', item_id: 'i1', tipo: 'entrada', em: '2027-01-10T21:05:00Z', distancia_m: null },
     ]
-    expect((await dadosSupabase.listarPresenca('igreja', de, ate)).itens[0]).toMatchObject({ ponto: null, distanciaM: 0 })
+    expect((await dadosSupabase.listarPresenca('igreja', de, ate)).itens[0]).toMatchObject({ distanciaM: null })
   })
 
   it('pagina em vez de cortar: 2.300 itens chegam inteiros', async () => {
@@ -127,10 +127,14 @@ describe('dadosSupabase.listarPresenca', () => {
 })
 
 describe('dadosSupabase.assinarItens', () => {
-  it('assina as mudanças de itens_escala da igreja e cancela ao sair', () => {
+  it('assina inclusões e alterações de itens_escala da igreja, nunca exclusões, e cancela ao sair', () => {
     let avisos = 0
     const cancelar = dadosSupabase.assinarItens('igreja-1', () => avisos++)
-    expect(canais[0].filtro).toEqual({ event: '*', schema: 'checkin', table: 'itens_escala', filter: 'igreja_id=eq.igreja-1' })
+    // só INSERT e UPDATE da igreja: DELETE não passa por RLS nem filtro no Realtime e não é assinado
+    expect(canais[0].filtros).toEqual([
+      { event: 'INSERT', schema: 'checkin', table: 'itens_escala', filter: 'igreja_id=eq.igreja-1' },
+      { event: 'UPDATE', schema: 'checkin', table: 'itens_escala', filter: 'igreja_id=eq.igreja-1' },
+    ])
     canais[0].aoMudar()
     expect(avisos).toBe(1)
     cancelar()

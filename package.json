@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:db": "bash scripts/testar-banco.sh"
+    "test:db": "bash scripts/testar-banco.sh",
+    "prints": "node scripts/prints.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

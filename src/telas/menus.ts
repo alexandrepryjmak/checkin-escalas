@@ -2,7 +2,7 @@ import type { Perfil } from '../shared/tipos'
 
 export type ItemMenu = { rotulo: string; caminho: string }
 
-/** Quem tem perfil de gestão também pode ser escalado: abre a mesma tela de check-in do voluntário. */
+/** Quem tem perfil de gestão também pode ser escalado: abre a mesma tela de chegada do voluntário. */
 export const CAMINHO_MINHAS_ESCALAS = '/minhas-escalas'
 /** A área do administrador tem subtelas: a rota casa com tudo abaixo deste caminho. */
 export const CAMINHO_CONFIGURACOES = '/configuracoes'
@@ -20,20 +20,20 @@ const POR_PERFIL: Record<Perfil, ItemMenu[]> = {
     { rotulo: 'Perfil', caminho: '/perfil' },
   ],
   lider: [
-    { rotulo: 'Painel', caminho: CAMINHO_PAINEL },
+    { rotulo: 'Quem já chegou', caminho: CAMINHO_PAINEL },
     { rotulo: 'Escalas', caminho: CAMINHO_ESCALAS },
-    { rotulo: 'Relatório', caminho: CAMINHO_RELATORIO },
+    { rotulo: 'Participação', caminho: CAMINHO_RELATORIO },
     MINHAS_ESCALAS,
   ],
   consulta: [
-    { rotulo: 'Painel', caminho: CAMINHO_PAINEL },
-    { rotulo: 'Relatório', caminho: CAMINHO_RELATORIO },
+    { rotulo: 'Quem já chegou', caminho: CAMINHO_PAINEL },
+    { rotulo: 'Participação', caminho: CAMINHO_RELATORIO },
     MINHAS_ESCALAS,
   ],
   admin: [
-    { rotulo: 'Painel', caminho: CAMINHO_PAINEL },
+    { rotulo: 'Quem já chegou', caminho: CAMINHO_PAINEL },
     { rotulo: 'Escalas', caminho: CAMINHO_ESCALAS },
-    { rotulo: 'Relatório', caminho: CAMINHO_RELATORIO },
+    { rotulo: 'Participação', caminho: CAMINHO_RELATORIO },
     { rotulo: 'Configurações', caminho: CAMINHO_CONFIGURACOES },
     MINHAS_ESCALAS,
   ],

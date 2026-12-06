@@ -8,9 +8,6 @@ export type RegistroMemoria = {
   situacao: string
   em: Date
   distanciaM: number | null
-  lat: number | null
-  lng: number | null
-  precisaoM: number | null
 }
 
 type ItemMemoria = {
@@ -36,7 +33,7 @@ export type BancoMemoria = Banco & {
 
 /**
  * Banco em memória com a mesma semântica condicional das funções registrar_entrada e
- * registrar_saida (0006): a leitura devolve cópia (pode ficar velha, como no banco real)
+ * registrar_saida (0012 e 0006): a leitura devolve cópia (pode ficar velha, como no banco real)
  * e a gravação confere a situação atual no mesmo passo síncrono em que muda.
  */
 export function criarBancoMemoria(): BancoMemoria {
@@ -75,21 +72,20 @@ export function criarBancoMemoria(): BancoMemoria {
       return b.aceites.some((a) => a.usuarioId === usuarioId && a.igrejaId === igrejaId && a.versao === versao && a.revogadoEm === null)
     },
     async aplicarEntrada(e) {
-      if (e.situacao !== 'fora_do_local' && e.coordenadas) throw new Error('Coordenadas só são guardadas fora do local')
+      // como registrar_entrada (0012): distância só em fora_do_local
+      if (e.situacao !== 'fora_do_local' && e.distanciaM !== null) throw new Error('A distância só é guardada quando a pessoa ainda não chegou')
       const i = b.itens.get(e.itemId)
       if (!i || (i.entrada !== 'aguardando' && i.entrada !== 'fora_do_local')) return false
       i.entrada = e.situacao
-      b.registros.push({
-        itemId: e.itemId, tipo: 'entrada', situacao: e.situacao, em: new Date(e.em), distanciaM: e.distanciaM,
-        lat: e.coordenadas?.lat ?? null, lng: e.coordenadas?.lng ?? null, precisaoM: e.coordenadas?.precisaoM ?? null,
-      })
+      // mesmas colunas da tabela registros (0012): nenhuma coordenada
+      b.registros.push({ itemId: e.itemId, tipo: 'entrada', situacao: e.situacao, em: new Date(e.em), distanciaM: e.distanciaM })
       return true
     },
     async aplicarSaida(e) {
       const i = b.itens.get(e.itemId)
       if (!i || i.saida !== 'aguardando' || (i.entrada !== 'presente' && i.entrada !== 'atrasado')) return false
       i.saida = e.situacao
-      b.registros.push({ itemId: e.itemId, tipo: 'saida', situacao: e.situacao, em: new Date(e.em), distanciaM: null, lat: null, lng: null, precisaoM: null })
+      b.registros.push({ itemId: e.itemId, tipo: 'saida', situacao: e.situacao, em: new Date(e.em), distanciaM: null })
       return true
     },
   }

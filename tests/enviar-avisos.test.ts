@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { selecionarAvisos, type ItemAviso } from '../src/shared/avisos'
 import { REGRAS_PADRAO, type Regras } from '../src/shared/regras'
-import { enviarAvisos, montarCarga, tratarPedidoAvisos, type EnviarPush, type ResultadoPush } from '../src/servidor/avisos'
+import { enviarAvisos, montarCarga, tituloAvisoChegada, tratarPedidoAvisos, type EnviarPush, type ResultadoPush } from '../src/servidor/avisos'
 import { criarBancoAvisosMemoria, type BancoAvisosMemoria } from '../src/servidor/bancoAvisosMemoria'
 import { agoraFixo } from './relogio'
 
@@ -134,7 +134,7 @@ describe('enviarAvisos', () => {
     expect(r).toEqual({ enviados: 1, falhas: 0, inscricoes_removidas: 0 })
     expect(envios).toEqual([{
       endpoint: 'https://push.exemplo.com/diego-celular',
-      carga: { titulo: 'Hora do check-in', corpo: 'Culto de domingo em Templo, às 19:00. Toque para confirmar sua presença.', url: '/?item=item-diego&acao=entrada' },
+      carga: { titulo: 'Sua escala começa em 10 minutos', corpo: 'Culto de domingo em Templo, às 19:00. Toque ao chegar para avisar sua equipe.', url: '/?item=item-diego&acao=entrada' },
     }])
     expect(banco.candidatos[0].avisoEntradaEm).toEqual(h('18:50'))
   })
@@ -144,7 +144,7 @@ describe('enviarAvisos', () => {
     banco.candidatos[0] = { ...banco.candidatos[0], fuso: 'America/Manaus', inicio: new Date('2026-12-06T23:00:00Z'), fim: new Date('2026-12-07T01:00:00Z') }
     const { enviar, envios } = remetente()
     await enviarAvisos(banco, enviar, new Date('2026-12-06T22:50:00Z'))
-    expect(envios[0].carga.corpo).toBe('Culto de domingo em Templo, às 19:00. Toque para confirmar sua presença.')
+    expect(envios[0].carga.corpo).toBe('Culto de domingo em Templo, às 19:00. Toque ao chegar para avisar sua equipe.')
   })
 
   it('manda a notificação de saída com texto e url exatos', async () => {
@@ -152,15 +152,38 @@ describe('enviarAvisos', () => {
     const { enviar, envios } = remetente()
     const r = await enviarAvisos(banco, enviar, h('21:00'))
     expect(r.enviados).toBe(1)
-    expect(envios[0].carga).toEqual({ titulo: 'Hora do check-out', corpo: 'Culto de domingo em Templo. Toque para confirmar sua saída.', url: '/?item=item-diego&acao=saida' })
+    expect(envios[0].carga).toEqual({ titulo: 'Sua escala terminou', corpo: 'Culto de domingo em Templo. Toque para avisar que está saindo.', url: '/?item=item-diego&acao=saida' })
     expect(banco.candidatos[0].avisoSaidaEm).toEqual(h('21:00'))
   })
 
   it('a notificação não leva coordenadas nem nomes de outras pessoas', () => {
-    const c = banco.candidatos[0]
-    const texto = JSON.stringify(montarCarga(c, 'entrada'))
+    const c = { ...banco.candidatos[0], avisoMin: 10 }
+    const texto = JSON.stringify(montarCarga(c, 'entrada', h('18:50')))
     expect(texto).not.toMatch(/lat|lng|-26\.|-48\./i)
-    expect(Object.keys(montarCarga(c, 'entrada')).sort()).toEqual(['corpo', 'titulo', 'url'])
+    expect(Object.keys(montarCarga(c, 'entrada', h('18:50'))).sort()).toEqual(['corpo', 'titulo', 'url'])
+  })
+
+  it('o título diz quantos minutos faltam pela antecedência da igreja no momento do envio', async () => {
+    banco.regras.set(IGREJA, { ...REGRAS_PADRAO, avisoMin: 20 })
+    const { enviar, envios } = remetente()
+    await enviarAvisos(banco, enviar, h('18:40'))
+    expect(envios[0].carga.titulo).toBe('Sua escala começa em 20 minutos')
+  })
+
+  it('aviso que sai atrasado diz que a escala está começando', async () => {
+    const { enviar, envios } = remetente()
+    // a rotina chegou às 18h53, três minutos depois da hora do aviso
+    await enviarAvisos(banco, enviar, h('18:53'))
+    expect(envios[0].carga.titulo).toBe('Sua escala está começando')
+    expect(envios[0].carga.corpo).toBe('Culto de domingo em Templo, às 19:00. Toque ao chegar para avisar sua equipe.')
+  })
+
+  it('título no singular com 1 minuto, e "está começando" com aviso no próprio início', () => {
+    const c = banco.candidatos[0]
+    expect(tituloAvisoChegada({ inicio: c.inicio, avisoMin: 1 }, h('18:59'))).toBe('Sua escala começa em 1 minuto')
+    expect(tituloAvisoChegada({ inicio: c.inicio, avisoMin: 0 }, h('19:00'))).toBe('Sua escala está começando')
+    expect(tituloAvisoChegada({ inicio: c.inicio, avisoMin: 10 }, seg(h('18:52'), 0))).toBe('Sua escala começa em 10 minutos')
+    expect(tituloAvisoChegada({ inicio: c.inicio, avisoMin: 10 }, seg(h('18:52'), 1))).toBe('Sua escala está começando')
   })
 
   it('não avisa de novo na rotina seguinte', async () => {

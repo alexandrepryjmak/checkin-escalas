@@ -1,7 +1,7 @@
 -- Isolamento entre igrejas, dono da plataforma, usuário sem vínculo e gravação em registros.
 -- Igreja A = a0...01, Igreja B = a0...02. Todos os nomes são inventados.
 begin;
-select plan(101);
+select plan(102);
 
 -- ===== Dados inventados (rodam como superusuário, antes de trocar de papel) =====
 insert into auth.users (id, email) values
@@ -60,10 +60,10 @@ insert into checkin.itens_escala (id, igreja_id, evento_id, ministerio_id, vincu
   ('60000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000005', '40000000-0000-0000-0000-000000000001', '2026-12-06 22:00+00', '2026-12-07 00:00+00', 'presente'),
   ('60000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000002', '50000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000008', '40000000-0000-0000-0000-000000000002', '2026-12-06 22:00+00', '2026-12-07 00:00+00', 'fora_do_local');
 
-insert into checkin.registros (id, igreja_id, item_id, tipo, situacao, em, distancia_m, lat, lng, precisao_m) values
-  ('70000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001', 'entrada', 'fora_do_local', '2026-12-06 21:55+00', 2000, -26.2500, -48.6400, 20),
-  ('70000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000002', 'entrada', 'presente',      '2026-12-06 21:41+00', 30,   null,     null,     15),
-  ('70000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000003', 'entrada', 'fora_do_local', '2026-12-06 21:50+00', 2500, -27.0300, -49.0300, 25);
+insert into checkin.registros (id, igreja_id, item_id, tipo, situacao, em, distancia_m) values
+  ('70000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001', 'entrada', 'fora_do_local', '2026-12-06 21:55+00', 2000),
+  ('70000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000002', 'entrada', 'presente',      '2026-12-06 21:41+00', null),
+  ('70000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000003', 'entrada', 'fora_do_local', '2026-12-06 21:50+00', 2500);
 
 insert into checkin.inscricoes_push (usuario_id, endpoint, chaves) values
   ('10000000-0000-0000-0000-000000000004', 'https://push.exemplo.com/diego', '{"p256dh":"x","auth":"y"}'),
@@ -102,7 +102,8 @@ select throws_ok($$insert into checkin.vinculos (igreja_id, nome, email, perfil)
 select throws_ok($$update checkin.vinculos set igreja_id = 'a0000000-0000-0000-0000-000000000002' where id = '20000000-0000-0000-0000-000000000005'$$, '42501', null, 'admin A não move vínculo para a igreja B');
 select throws_ok($$insert into checkin.itens_escala (igreja_id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim) values ('a0000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000008', '40000000-0000-0000-0000-000000000001', '2026-12-13 22:00+00', '2026-12-14 00:00+00')$$, '23503', null, 'admin A não escala pessoa da igreja B num item da igreja A');
 select is(checkin.meu_perfil('a0000000-0000-0000-0000-000000000002'), null, 'meu_perfil(B) é nulo para admin A');
-select is(checkin.pode_ver_local_exato('60000000-0000-0000-0000-000000000003'), false, 'pode_ver_local_exato de item da igreja B é falso para admin A');
+select is(checkin.pode_ver_distancia('60000000-0000-0000-0000-000000000003'), false, 'pode_ver_distancia de item da igreja B é falso para admin A');
+select is(checkin.distancia_visivel('70000000-0000-0000-0000-000000000003'), null, 'distancia_visivel de registro da igreja B é nulo para admin A');
 select is(checkin.sou_dono(), false, 'admin A não é dono da plataforma');
 reset role;
 

@@ -48,3 +48,28 @@ language sql stable as $$
 $$;
 
 grant execute on function auth.uid(), auth.role(), auth.jwt() to anon, authenticated, service_role;
+
+-- auth.identities: só as colunas que o app usa (no Supabase real há mais colunas, como email, last_sign_in_at,
+-- created_at e updated_at, e provider_id é obrigatório). identity_data guarda o e-mail em identity_data ->> 'email'.
+create table if not exists auth.identities (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  provider text not null,
+  identity_data jsonb not null default '{}'::jsonb
+);
+
+-- Só nos testes: todo usuário criado nasce com uma identidade Google com o mesmo e-mail, para os testes que
+-- não tratam de identidade não repetirem isso. identidade.test.sql apaga e recria as identidades que quiser.
+create or replace function auth.stub_identidade_google() returns trigger
+language plpgsql as $$
+begin
+  if new.email is not null then
+    insert into auth.identities (user_id, provider, identity_data)
+    values (new.id, 'google', jsonb_build_object('email', new.email, 'email_verified', true));
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists stub_identidade_google on auth.users;
+create trigger stub_identidade_google after insert on auth.users
+  for each row execute function auth.stub_identidade_google();

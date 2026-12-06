@@ -21,11 +21,12 @@ export type CodigoErroCheckin =
 export type SituacaoToqueEntrada = Extract<SituacaoEntrada, 'presente' | 'atrasado' | 'fora_do_local'>
 export type SituacaoToqueSaida = Extract<SituacaoSaida, 'confirmada' | 'encerrada_antes'>
 
-export type RespostaEntrada = { situacao: SituacaoToqueEntrada; distanciaM: number }
+/** Resposta ao voluntário: só a situação. Nenhuma distância volta ao celular. */
+export type RespostaEntrada = { situacao: SituacaoToqueEntrada }
 export type RespostaSaida = { situacao: SituacaoToqueSaida }
 
-/** Maior precisão (em metros) aceita na leitura; acima disso é guardado este valor. */
-export const PRECISAO_MAXIMA_GUARDADA_M = 100_000
+/** Maior imprecisão (em metros) considerada no cálculo; acima disso vale este valor. Nada da leitura é guardado. */
+export const PRECISAO_MAXIMA_LEITURA_M = 100_000
 
 /** Falha de check-in vista pelo cliente: o código da função, ou falha de rede ou do servidor. */
 export class ErroCheckin extends Error {

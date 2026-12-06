@@ -1,7 +1,7 @@
 /** Notificação mostrada pelo service worker. Mesma forma que o servidor envia (src/servidor/avisos.ts). */
 export type CargaNotificacao = { titulo: string; corpo: string; url: string }
 
-export const CARGA_GENERICA: CargaNotificacao = { titulo: 'Check-in', corpo: 'Você tem uma escala agora. Abra o app.', url: '/' }
+export const CARGA_GENERICA: CargaNotificacao = { titulo: 'Sua escala', corpo: 'Você tem uma escala agora. Abra o app.', url: '/' }
 
 /** Só caminhos do próprio app: uma carga nunca leva a pessoa para outro site. */
 export function urlDoApp(url: unknown): string {

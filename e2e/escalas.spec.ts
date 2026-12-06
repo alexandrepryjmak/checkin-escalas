@@ -193,14 +193,14 @@ test('líder não vê controles para renomear ou excluir evento; o administrador
 test('consulta não abre a tela de escalas', async ({ page }) => {
   await page.goto('/?demo=1')
   await page.getByLabel('Perfil de demonstração').selectOption('consulta')
-  await expect(page.getByRole('heading', { name: 'Painel' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Quem já chegou' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Menu principal' }).getByRole('link', { name: 'Escalas', exact: true })).toHaveCount(0)
   await page.evaluate(() => {
     history.pushState({}, '', '/escalas')
     window.dispatchEvent(new PopStateEvent('popstate'))
   })
   await expect(page.getByRole('heading', { name: 'Escalas', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: 'Painel' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Quem já chegou' })).toBeVisible()
 })
 
 test('administrador não exclui evento que tem escala já iniciada', async ({ page }) => {

@@ -11,8 +11,8 @@ type EstadoPermissao = 'granted' | 'denied' | 'prompt' | null
 
 const ROTULO_PERMISSAO: Record<'granted' | 'denied' | 'prompt', string> = {
   granted: 'Permitida para este site.',
-  denied: 'Bloqueada para este site. Libere nas configurações do navegador para fazer o check-in.',
-  prompt: 'O navegador vai perguntar no primeiro check-in.',
+  denied: 'Bloqueada para este site. Libere nas configurações do navegador para confirmar sua chegada.',
+  prompt: 'O navegador vai perguntar na primeira vez que você tocar em Cheguei.',
 }
 
 /** Estado da permissão de localização, quando o navegador informa (Permissions API). Não lê a localização. */
@@ -105,7 +105,7 @@ export function Perfil() {
         {aceito === null && <p>Carregando.</p>}
         {aceito === true && (
           <>
-            <p>Você aceitou o termo. O check-in está liberado.</p>
+            <p>Você aceitou o termo. Já pode avisar sua chegada.</p>
             {aceite && (
               <p className="ajuda">
                 Versão do termo aceita: {aceite.versao}. Aceito em {aceite.aceitoEm.toLocaleDateString('pt-BR')}.
@@ -118,7 +118,7 @@ export function Perfil() {
             )}
             {confirmando && (
               <div className="acoes" role="group" aria-label="Confirmar revogação do consentimento">
-                <p>Depois de revogar, o check-in pelo aplicativo fica indisponível até você aceitar o termo de novo.</p>
+                <p>Depois de revogar, você não consegue avisar sua chegada pelo aplicativo até aceitar o termo de novo.</p>
                 <button type="button" className="botao botao-perigo" disabled={ocupado} onClick={() => void confirmarRevogacao()}>
                   Confirmar revogação
                 </button>
@@ -131,7 +131,7 @@ export function Perfil() {
         )}
         {aceito === false && (
           <>
-            <p>Você ainda não aceitou o termo, ou o revogou. O check-in está indisponível.</p>
+            <p>Você ainda não aceitou o termo, ou o revogou. Aceite o termo para avisar sua chegada.</p>
             <button type="button" className="botao botao-primario" disabled={ocupado} onClick={() => void aceitar()}>
               Aceitar o termo
             </button>

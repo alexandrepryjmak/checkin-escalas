@@ -1,4 +1,4 @@
-import { EmailJaCadastrado, MinisterioJaExiste, type EntradaLog, type Local, type Ministerio, type NovaPessoa, type Pessoa } from '../shared/gestao'
+import { autorDoRegistro, EmailJaCadastrado, MinisterioJaExiste, type EntradaLog, type Local, type Ministerio, type NovaPessoa, type Pessoa } from '../shared/gestao'
 import { MSG_ESCALA_COMECOU, type Evento, type ItemEscala } from '../shared/escala'
 import { MENSAGEM_ULTIMO_ADMIN, normalizarEmail } from '../shared/pessoas'
 import { REGRAS_PADRAO, type Regras } from '../shared/regras'
@@ -103,7 +103,7 @@ async function montarMinhas(linhas: LinhaMeuItem[]): Promise<MinhaEscala[]> {
 
 const COLUNAS_MEU_ITEM = 'id, evento_id, local_id, inicio, fim, entrada, saida'
 
-/** POST na função de check-in com o token da sessão. Só o servidor grava entrada e saída. */
+/** POST na função checkin com o token da sessão. Só o servidor grava chegada e saída. */
 async function chamarFuncaoCheckin<T>(corpo: CorpoCheckin): Promise<T> {
   const { data } = await obterCliente().auth.getSession()
   const token = data.session?.access_token
@@ -140,9 +140,9 @@ async function paginar<T>(contexto: string, buscar: (de: number, ate: number) =>
 }
 
 type LinhaPresenca = { id: string; evento_id: string; ministerio_id: string; vinculo_id: string; local_id: string; inicio: string; fim: string; entrada: ItemPresenca['entrada']; saida: ItemPresenca['saida'] }
-type LinhaRegistro = { id: string; item_id: string; tipo: 'entrada' | 'saida'; em: string; distancia_m: number | null; lat: number | null; lng: number | null }
+type LinhaRegistro = { id: string; item_id: string; tipo: 'entrada' | 'saida'; em: string; distancia_m: number | null }
 
-/** Registros dos itens, só pela visão registros_visiveis (a tabela recusa leitura direta das coordenadas). */
+/** Registros dos itens, só pela visão registros_visiveis (a tabela recusa ao cliente a leitura direta da distância). */
 async function lerRegistros(itemIds: string[]): Promise<Map<string, LinhaRegistro[]>> {
   const porItem = new Map<string, LinhaRegistro[]>()
   const cliente = obterCliente()
@@ -151,7 +151,7 @@ async function lerRegistros(itemIds: string[]): Promise<Map<string, LinhaRegistr
   const lidos = await Promise.all(
     grupos.map((ids) =>
       paginar<LinhaRegistro>('registros_visiveis', (de, ate) =>
-        cliente.from('registros_visiveis').select('id, item_id, tipo, em, distancia_m, lat, lng').in('item_id', ids).order('em').order('id').range(de, ate),
+        cliente.from('registros_visiveis').select('id, item_id, tipo, em, distancia_m').in('item_id', ids).order('em').order('id').range(de, ate),
       ),
     ),
   )
@@ -520,9 +520,8 @@ export const dadosSupabase: Dados = {
         inicio: new Date(l.inicio), fim: new Date(l.fim), entrada: l.entrada, saida: l.saida,
         entradaEm: entrada ? new Date(entrada.em) : null,
         saidaEm: saida ? new Date(saida.em) : null,
+        // de quem ainda não chegou, a distância vem nula quando o banco não deixa este perfil vê-la
         distanciaM: entrada?.distancia_m ?? null,
-        // lat e lng só vêm preenchidos quando o banco deixa este perfil ver; nulos, nenhum link de mapa aparece
-        ponto: entrada && entrada.lat !== null && entrada.lng !== null ? { lat: entrada.lat, lng: entrada.lng } : null,
       }
     })
     return { fuso, regras, itens }
@@ -532,9 +531,13 @@ export const dadosSupabase: Dados = {
     const cliente = obterCliente()
     // Tempo real: depende da tabela estar na publicação supabase_realtime (migração 0008). Se não estiver,
     // a tela continua se atualizando pela consulta periódica.
+    // Só INSERT e UPDATE: o Realtime não aplica RLS nem filtro a DELETE e mandaria a toda tela aberta o id dos
+    // itens apagados em qualquer igreja. Um item apagado some na consulta periódica (até 30 segundos).
+    const filtro = { schema: ESQUEMA, table: 'itens_escala', filter: `igreja_id=eq.${igrejaId}` }
     const canal = cliente
       .channel(`itens-escala-${igrejaId}`)
-      .on('postgres_changes', { event: '*', schema: ESQUEMA, table: 'itens_escala', filter: `igreja_id=eq.${igrejaId}` }, () => aoMudar())
+      .on('postgres_changes', { event: 'INSERT', ...filtro }, () => aoMudar())
+      .on('postgres_changes', { event: 'UPDATE', ...filtro }, () => aoMudar())
       .subscribe()
     return () => {
       void cliente.removeChannel(canal)
@@ -565,7 +568,7 @@ export const dadosSupabase: Dados = {
     return linhas.map<EntradaLog>((l) => ({
       id: l.id,
       em: l.em,
-      quem: (l.usuario_id && nomes.get(l.usuario_id)) || 'Pessoa removida',
+      quem: autorDoRegistro(l.usuario_id ? nomes.get(l.usuario_id) : undefined, l.acao),
       acao: l.acao,
       alvo: l.alvo ?? '',
     }))

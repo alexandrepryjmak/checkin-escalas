@@ -32,6 +32,7 @@ test('o cartão de avisos aparece em Início, a página não pede permissão ao 
 
   const cartao = page.getByTestId('cartao-avisos')
   await expect(cartao).toBeVisible()
+  await expect(cartao.getByRole('heading', { name: 'Receba um aviso quando sua escala estiver para começar' })).toBeVisible()
   await expect(cartao.getByRole('button', { name: 'Ativar avisos' })).toBeVisible()
   await page.waitForTimeout(500)
   expect(await pedidos(page)).toBe(0)

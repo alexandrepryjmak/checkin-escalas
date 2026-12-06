@@ -7,11 +7,11 @@ import { mensagemDeErro, usarCarga } from './usarCarga'
 type Campos = { avisoMin: string; abreMin: string; toleranciaMin: string; fechaMin: string; raioPadraoM: string }
 
 const ROTULOS: [keyof Campos, string, string][] = [
-  ['avisoMin', 'Aviso de entrada (min)', 'Quantos minutos antes do início o voluntário recebe o aviso.'],
-  ['abreMin', 'Abertura da janela (min)', 'Quantos minutos antes do início o check-in abre.'],
-  ['toleranciaMin', 'Tolerância de atraso (min)', 'Até quantos minutos depois do início ainda conta como presente.'],
-  ['fechaMin', 'Fechamento da janela (min)', 'Quantos minutos depois do início o check-in fecha.'],
-  ['raioPadraoM', 'Raio padrão (metros)', 'Valor sugerido ao cadastrar um local novo.'],
+  ['avisoMin', 'Aviso antes do início (min)', 'Quantos minutos antes do início o voluntário recebe o aviso.'],
+  ['abreMin', 'A partir de quando o voluntário pode avisar a chegada (min)', 'Quantos minutos antes do início o botão Cheguei aparece.'],
+  ['toleranciaMin', 'Tolerância para chegada no horário (min)', 'Até quantos minutos depois do início a chegada ainda conta como no horário.'],
+  ['fechaMin', 'Até quando aceita a confirmação de chegada (min)', 'Quantos minutos depois do início o botão Cheguei deixa de aparecer.'],
+  ['raioPadraoM', 'Raio padrão dos locais (metros)', 'Valor sugerido ao cadastrar um local novo.'],
 ]
 
 const aNumero = (t: string) => (t.trim() === '' ? NaN : Number(t))
@@ -59,7 +59,7 @@ export function Regras({ igrejaId }: { igrejaId: string }) {
     setErroSalvar(null)
     try {
       await dados.salvarRegras(igrejaId, novas)
-      await registrarAcao('Regras de check-in alteradas', 'Regras da igreja')
+      await registrarAcao('Regras de chegada alteradas', 'Regras da igreja')
       setAviso('Regras salvas.')
       carga.recarregar()
     } catch (x) {
@@ -71,9 +71,9 @@ export function Regras({ igrejaId }: { igrejaId: string }) {
 
   return (
     <>
-      <h3>Regras de check-in</h3>
+      <h3>Regras de chegada</h3>
       <p className="aviso-juridico">
-        A localização só é coletada no instante do toque do voluntário. Esta regra não pode ser alterada.
+        A localização só é lida no instante em que o voluntário toca em Cheguei. Esta regra não pode ser alterada.
       </p>
       <form className="cartao formulario" onSubmit={(e) => { e.preventDefault(); if (erros.length === 0) void salvar() }} noValidate>
         {ROTULOS.map(([campo, rotulo, ajuda]) => (
@@ -84,7 +84,7 @@ export function Regras({ igrejaId }: { igrejaId: string }) {
           </label>
         ))}
         <fieldset className="grupo">
-          <legend>Quem vê a localização exata</legend>
+          <legend>Quem vê a distância aproximada de quem ainda não chegou</legend>
           <label className="marcar">
             <input type="checkbox" checked={exato.includes('admin')} onChange={(e) => alternarExato('admin', e.target.checked)} />
             Administrador
@@ -93,7 +93,7 @@ export function Regras({ igrejaId }: { igrejaId: string }) {
             <input type="checkbox" checked={exato.includes('lider')} onChange={(e) => alternarExato('lider', e.target.checked)} />
             Líder (dos próprios ministérios)
           </label>
-          <p className="ajuda">Quem não está marcado vê só se a pessoa estava dentro ou fora do local.</p>
+          <p className="ajuda">Quem não está marcado vê só que a pessoa está a caminho.</p>
         </fieldset>
         {erros.length > 0 && (
           <div role="alert" className="erro">

@@ -42,7 +42,7 @@ async function prepararVoluntario(page: Page, opcoes: { aceitar?: boolean; salaD
 
 const cartao = (page: Page, local: string) => page.getByTestId('minha-escala').filter({ hasText: local })
 
-test('o botão Fazer check-in só aparece dentro da janela; no raio confirma a presença; Encerrar grava encerrada_antes', async ({ page, context }) => {
+test('o botão Cheguei só aparece dentro da janela; no raio confirma a chegada; Estou saindo grava encerrada_antes', async ({ page, context }) => {
   await context.grantPermissions(['geolocation'])
   await context.setGeolocation(TEMPLO)
   await prepararVoluntario(page, { salaDeEnsaio: true })
@@ -50,25 +50,25 @@ test('o botão Fazer check-in só aparece dentro da janela; no raio confirma a p
   const templo = cartao(page, 'Templo principal')
   await expect(templo).toContainText('Culto de domingo, 18h')
   await expect(templo).toContainText('18:00 às 20:00')
-  await expect(templo).toContainText('Check-in abre às 17:30')
-  await expect(templo.getByRole('button', { name: 'Fazer check-in' })).toHaveCount(0)
+  await expect(templo).toContainText('Você poderá avisar sua chegada a partir das 17:30.')
+  await expect(templo.getByRole('button', { name: 'Cheguei' })).toHaveCount(0)
 
   // 17h45: janela aberta
   await page.clock.fastForward('01:45:00')
-  await expect(templo.getByRole('button', { name: 'Fazer check-in' })).toBeEnabled()
-  await templo.getByRole('button', { name: 'Fazer check-in' }).click()
-  await expect(templo).toContainText('Presença confirmada às 17:45')
-  await expect(templo.getByRole('button', { name: 'Fazer check-in' })).toHaveCount(0)
+  await expect(templo.getByRole('button', { name: 'Cheguei' })).toBeEnabled()
+  await templo.getByRole('button', { name: 'Cheguei' }).click()
+  await expect(templo).toContainText('Chegada confirmada às 17:45. Sua equipe já sabe que você está aqui.')
+  await expect(templo.getByRole('button', { name: 'Cheguei' })).toHaveCount(0)
 
-  // encerrar antes do fim
-  await templo.getByRole('button', { name: 'Encerrar' }).click()
+  // sair antes do fim
+  await templo.getByRole('button', { name: 'Estou saindo' }).click()
   await expect(templo).toContainText('Saída confirmada às 17:45')
-  await expect(templo).toContainText('antes do fim')
+  await expect(templo.getByRole('button', { name: 'Estou saindo' })).toHaveCount(0)
 
-  // 19h10: a janela fechou e a sala de ensaio ficou sem resposta
+  // 19h10: a janela fechou e a sala de ensaio ficou sem confirmação
   await page.clock.fastForward('01:25:00')
-  await expect(cartao(page, 'Sala de ensaio')).toContainText('Sem resposta')
-  await expect(cartao(page, 'Sala de ensaio').getByRole('button', { name: 'Fazer check-in' })).toHaveCount(0)
+  await expect(cartao(page, 'Sala de ensaio')).toContainText('Sem confirmação de chegada')
+  await expect(cartao(page, 'Sala de ensaio').getByRole('button', { name: 'Cheguei' })).toHaveCount(0)
 
   // 20h30: as duas escalas terminaram e estão no histórico, sem coordenadas
   await page.clock.fastForward('01:20:00')
@@ -76,39 +76,42 @@ test('o botão Fazer check-in só aparece dentro da janela; no raio confirma a p
   await expect(page.getByRole('heading', { name: 'Histórico', exact: true })).toBeVisible()
   const historico = page.getByTestId('historico-item')
   await expect(historico).toHaveCount(2)
-  await expect(historico.filter({ hasText: 'Templo principal' })).toContainText('Presente')
-  await expect(historico.filter({ hasText: 'Templo principal' })).toContainText('Encerrada antes do fim')
-  await expect(historico.filter({ hasText: 'Sala de ensaio' })).toContainText('Sem resposta')
+  await expect(historico.filter({ hasText: 'Templo principal' })).toContainText('Chegada confirmada, 17:45')
+  await expect(historico.filter({ hasText: 'Templo principal' })).toContainText('Saída confirmada, 17:45')
+  await expect(historico.filter({ hasText: 'Sala de ensaio' })).toContainText('Sem confirmação de chegada')
   await expect(page.locator('main')).not.toContainText('-26.')
 })
 
-test('fora do raio mostra o aviso e permite tentar de novo ao chegar', async ({ page, context }) => {
+test('longe do local mostra que a pessoa ainda não chegou, sem tom de erro, e deixa tocar de novo ao chegar', async ({ page, context }) => {
   await context.grantPermissions(['geolocation'])
   await context.setGeolocation(LONGE)
   await prepararVoluntario(page)
   await page.clock.fastForward('01:40:00')
 
   const templo = cartao(page, 'Templo principal')
-  await templo.getByRole('button', { name: 'Fazer check-in' }).click()
-  await expect(templo).toContainText('Você está fora do local. Tente de novo ao chegar.')
-  await expect(templo.getByRole('button', { name: 'Fazer check-in' })).toBeEnabled()
+  await templo.getByRole('button', { name: 'Cheguei' }).click()
+  const aviso = templo.getByText('Parece que você ainda não está no local. Toque em Cheguei quando chegar.')
+  await expect(aviso).toBeVisible()
+  await expect(aviso).not.toHaveClass(/erro/)
+  await expect(aviso).not.toHaveAttribute('role', 'alert')
+  await expect(templo.getByRole('button', { name: 'Cheguei' })).toBeEnabled()
 
   await context.setGeolocation(TEMPLO)
   await page.clock.fastForward('00:10:00')
-  await templo.getByRole('button', { name: 'Fazer check-in' }).click()
-  await expect(templo).toContainText('Presença confirmada às 17:50')
-  await expect(templo).not.toContainText('fora do local')
+  await templo.getByRole('button', { name: 'Cheguei' }).click()
+  await expect(templo).toContainText('Chegada confirmada às 17:50')
+  await expect(templo).not.toContainText('ainda não está no local')
 })
 
-test('chegando depois da tolerância, a presença é confirmada com atraso', async ({ page, context }) => {
+test('chegando depois da tolerância, a chegada é confirmada depois do início', async ({ page, context }) => {
   await context.grantPermissions(['geolocation'])
   await context.setGeolocation(TEMPLO)
   await prepararVoluntario(page)
   // 18h20
   await page.clock.fastForward('02:20:00')
   const templo = cartao(page, 'Templo principal')
-  await templo.getByRole('button', { name: 'Fazer check-in' }).click()
-  await expect(templo).toContainText('Presença confirmada com atraso às 18:20')
+  await templo.getByRole('button', { name: 'Cheguei' }).click()
+  await expect(templo).toContainText('Chegada confirmada às 18:20, depois do início. Sua equipe já sabe que você está aqui.')
 })
 
 test('permissão de localização negada mostra como liberar no Android e no iPhone', async ({ page, context }) => {
@@ -117,30 +120,30 @@ test('permissão de localização negada mostra como liberar no Android e no iPh
   await page.clock.fastForward('01:45:00')
 
   const templo = cartao(page, 'Templo principal')
-  await templo.getByRole('button', { name: 'Fazer check-in' }).click()
+  await templo.getByRole('button', { name: 'Cheguei' }).click()
   const instrucoes = templo.getByRole('alert')
   await expect(instrucoes).toContainText('A localização está bloqueada para este site')
   await expect(instrucoes).toContainText('Android (Chrome)')
   await expect(instrucoes).toContainText('iPhone (Safari)')
-  await expect(templo).not.toContainText('Presença confirmada')
+  await expect(templo).not.toContainText('Chegada confirmada')
 })
 
-test('revogar o consentimento em Perfil bloqueia um novo check-in', async ({ page, context }) => {
+test('revogar o consentimento em Perfil bloqueia um novo aviso de chegada', async ({ page, context }) => {
   await context.grantPermissions(['geolocation'])
   await context.setGeolocation(TEMPLO)
   await prepararVoluntario(page)
   await page.clock.fastForward('01:45:00')
-  await expect(cartao(page, 'Templo principal').getByRole('button', { name: 'Fazer check-in' })).toBeEnabled()
+  await expect(cartao(page, 'Templo principal').getByRole('button', { name: 'Cheguei' })).toBeEnabled()
 
   await menu(page).getByRole('link', { name: 'Perfil' }).click()
   await expect(page.getByText('Versão do termo aceita: 2026-12-v1')).toBeVisible()
   await page.getByRole('button', { name: 'Revogar consentimento' }).click()
   await page.getByRole('button', { name: 'Confirmar revogação' }).click()
-  await expect(page.getByText('O check-in está indisponível')).toBeVisible()
+  await expect(page.getByText('Aceite o termo para avisar sua chegada.')).toBeVisible()
 
   await menu(page).getByRole('link', { name: 'Início' }).click()
-  await expect(cartao(page, 'Templo principal').getByRole('button', { name: 'Fazer check-in' })).toBeDisabled()
-  await expect(page.getByText('Aceite o termo para liberar o check-in')).toBeVisible()
+  await expect(cartao(page, 'Templo principal').getByRole('button', { name: 'Cheguei' })).toBeDisabled()
+  await expect(page.getByText('Aceite o termo para avisar sua chegada', { exact: true })).toBeVisible()
 })
 
 /** Conta as leituras de localização da página (instalado antes de qualquer script do app). */
@@ -178,47 +181,54 @@ test('o link do aviso leva ao item e destaca o botão, sem ler a localização s
     window.history.pushState({}, '', `/?item=${itemId}&acao=entrada`)
     window.dispatchEvent(new PopStateEvent('popstate'))
   }, id)
-  const botao = templo.getByRole('button', { name: 'Fazer check-in' })
+  const botao = templo.getByRole('button', { name: 'Cheguei' })
   await expect(botao).toHaveAttribute('data-destaque', 'true')
   await expect(botao).toBeFocused()
   // nada foi lido nem registrado sem o toque, nem depois de a tela reavaliar a janela
   await page.clock.fastForward('00:00:30')
   expect(await leituras()).toEqual({ atual: 0, observar: 0 })
-  await expect(templo).not.toContainText('Presença confirmada')
+  await expect(templo).not.toContainText('Chegada confirmada')
 
   await botao.click()
-  await expect(templo).toContainText('Presença confirmada às 17:45')
+  await expect(templo).toContainText('Chegada confirmada às 17:45')
   expect(await leituras()).toEqual({ atual: 1, observar: 0 })
 
-  // check-out não lê a localização
-  await templo.getByRole('button', { name: 'Encerrar' }).click()
+  // Estou saindo não lê a localização
+  await templo.getByRole('button', { name: 'Estou saindo' }).click()
   await expect(templo).toContainText('Saída confirmada')
+  expect(await leituras()).toEqual({ atual: 1, observar: 0 })
+
+  // a tela do administrador não lê a localização, não tem mapa e não mostra coordenadas
+  await page.getByLabel('Perfil de demonstração').selectOption('admin')
+  await menu(page).getByRole('link', { name: 'Quem já chegou', exact: true }).click()
+  await expect(page.getByTestId('pessoa-linha').filter({ hasText: 'Diego Rocha' })).toContainText('chegou 17:45')
+  await expect(page.locator('.leaflet-container, .mapa')).toHaveCount(0)
+  expect(await page.locator('main').innerHTML()).not.toMatch(/-26\.|-48\.|"lat"|"lng"|latitude|longitude/)
   expect(await leituras()).toEqual({ atual: 1, observar: 0 })
 })
 
-test('depois de revogar o consentimento, Encerrar continua funcionando e novo check-in fica indisponível', async ({ page, context }) => {
+test('depois de revogar o consentimento, Estou saindo continua funcionando e um novo aviso de chegada fica indisponível', async ({ page, context }) => {
   await context.grantPermissions(['geolocation'])
   await context.setGeolocation(TEMPLO)
   await prepararVoluntario(page, { salaDeEnsaio: true })
   await page.clock.fastForward('01:45:00')
   const templo = cartao(page, 'Templo principal')
-  await templo.getByRole('button', { name: 'Fazer check-in' }).click()
-  await expect(templo).toContainText('Presença confirmada às 17:45')
+  await templo.getByRole('button', { name: 'Cheguei' }).click()
+  await expect(templo).toContainText('Chegada confirmada às 17:45')
 
   await menu(page).getByRole('link', { name: 'Perfil' }).click()
   await page.getByRole('button', { name: 'Revogar consentimento' }).click()
   await page.getByRole('button', { name: 'Confirmar revogação' }).click()
-  await expect(page.getByText('O check-in está indisponível')).toBeVisible()
+  await expect(page.getByText('Aceite o termo para avisar sua chegada.')).toBeVisible()
   await menu(page).getByRole('link', { name: 'Início' }).click()
 
-  await expect(cartao(page, 'Sala de ensaio').getByRole('button', { name: 'Fazer check-in' })).toBeDisabled()
-  await expect(templo.getByRole('button', { name: 'Encerrar' })).toBeEnabled()
-  await templo.getByRole('button', { name: 'Encerrar' }).click()
+  await expect(cartao(page, 'Sala de ensaio').getByRole('button', { name: 'Cheguei' })).toBeDisabled()
+  await expect(templo.getByRole('button', { name: 'Estou saindo' })).toBeEnabled()
+  await templo.getByRole('button', { name: 'Estou saindo' }).click()
   await expect(templo).toContainText('Saída confirmada às 17:45')
-  await expect(templo).toContainText('antes do fim')
 })
 
-test('quem tem perfil de gestão faz check-in em Minhas escalas, inclusive pelo link do aviso', async ({ page, context }) => {
+test('quem tem perfil de gestão avisa a chegada em Minhas escalas, inclusive pelo link do aviso', async ({ page, context }) => {
   await context.grantPermissions(['geolocation'])
   await context.setGeolocation(TEMPLO)
   await page.clock.install({ time: INICIO_TESTE })
@@ -237,8 +247,8 @@ test('quem tem perfil de gestão faz check-in em Minhas escalas, inclusive pelo 
   await expect(page.getByRole('heading', { name: 'Minhas escalas' })).toBeVisible()
   await page.getByRole('button', { name: 'Aceitar o termo' }).click()
   const templo = cartao(page, 'Templo principal')
-  await templo.getByRole('button', { name: 'Fazer check-in' }).click()
-  await expect(templo).toContainText('Presença confirmada às 17:45')
+  await templo.getByRole('button', { name: 'Cheguei' }).click()
+  await expect(templo).toContainText('Chegada confirmada às 17:45')
 })
 
 test('sem escalas próximas, a tela diz isso', async ({ page }) => {
