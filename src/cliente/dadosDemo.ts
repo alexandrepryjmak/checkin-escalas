@@ -176,6 +176,7 @@ const bancoDemo: Banco = {
     return versao === VERSAO_TERMO && aceitesVigentes.has(igrejaId)
   },
   async aplicarEntrada(e) {
+    if (e.situacao !== 'fora_do_local' && e.distanciaM !== null) throw new Error('A distância só é guardada quando a pessoa ainda não chegou')
     const i = gestao.itens.find((x) => x.id === e.itemId)
     if (!i || (i.entrada !== 'aguardando' && i.entrada !== 'fora_do_local')) return false
     i.entrada = e.situacao
@@ -240,7 +241,8 @@ function paraPresenca(i: ItemDemo, comRegistros: boolean): ItemPresenca {
     ...base,
     entradaEm: entrada ? new Date(entrada.em) : null,
     saidaEm: saida ? new Date(saida.em) : null,
-    distanciaM: entrada && (entrada.situacao !== 'fora_do_local' || veDistancia(i)) ? entrada.distanciaM : null,
+    // como distancia_visivel (0012): só de fora_do_local e só para quem a regra deixa ver
+    distanciaM: entrada && entrada.situacao === 'fora_do_local' && veDistancia(i) ? entrada.distanciaM : null,
   }
 }
 

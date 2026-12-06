@@ -32,7 +32,7 @@ describe('avaliarEntrada', () => {
 
   it('marca presente dentro do raio antes do início', () => {
     const r = entrada(h('18:41'), noLocal)
-    expect(r).toEqual({ situacao: 'presente', distanciaM: 0 })
+    expect(r).toEqual({ situacao: 'presente', distanciaM: null })
   })
 
   it('marca atrasado depois da tolerância', () => {
@@ -60,7 +60,7 @@ describe('avaliarEntrada', () => {
   })
 
   it('permite nova tentativa no raio depois de fora do local', () => {
-    expect(entrada(h('19:05'), noLocal, 'fora_do_local')).toEqual({ situacao: 'presente', distanciaM: 0 })
+    expect(entrada(h('19:05'), noLocal, 'fora_do_local')).toEqual({ situacao: 'presente', distanciaM: null })
   })
 
   it('devolve já registrado quando já está presente ou atrasado', () => {
@@ -79,8 +79,8 @@ describe('avaliarEntrada', () => {
   it('aceita leitura de precisão ruim a favor do voluntário', () => {
     const leitura = { lat: local.lat, lng: local.lng + 0.001256, precisaoM: 50 } // cerca de 125 m
     const r = entrada(h('18:45'), leitura)
-    expect(r).toMatchObject({ situacao: 'presente' })
-    expect('distanciaM' in r && r.distanciaM).toBeGreaterThan(100)
+    // a 125 m, com o raio de 100 m e a imprecisão descontada, chegou; de quem chegou nenhuma distância sai daqui
+    expect(r).toEqual({ situacao: 'presente', distanciaM: null })
   })
 
   it('funciona em janela que cruza a meia-noite', () => {

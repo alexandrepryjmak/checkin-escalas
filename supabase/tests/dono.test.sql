@@ -43,6 +43,9 @@ insert into checkin.itens_escala (id, igreja_id, evento_id, ministerio_id, vincu
   ('60000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000004', '40000000-0000-0000-0000-000000000001', now() - interval '40 days', now() - interval '40 days' + interval '2 hours'),
   ('60000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000004', '40000000-0000-0000-0000-000000000001', now() + interval '2 days', now() + interval '2 days' + interval '2 hours'),
   ('60000000-0000-0000-0000-000000000004', 'a0000000-0000-0000-0000-000000000002', '50000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000008', '40000000-0000-0000-0000-000000000002', now() - interval '1 day', now() - interval '1 day' + interval '2 hours');
+insert into checkin.registros (igreja_id, item_id, tipo, situacao, em, distancia_m) values
+  ('a0000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001', 'entrada', 'fora_do_local', now() - interval '5 days' - interval '20 minutes', 2000),
+  ('a0000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001', 'entrada', 'fora_do_local', now() - interval '5 days' - interval '10 minutes', 800);
 insert into checkin.registros (igreja_id, item_id, tipo, situacao, em) values
   ('a0000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001', 'entrada', 'presente', now() - interval '5 days'),
   ('a0000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001', 'saida', 'confirmada', now() - interval '5 days' + interval '2 hours'),
@@ -86,7 +89,7 @@ select results_eq(
   $$select igreja, cidade, ativa, pessoas, escalas_30d, checkins_30d from checkin.numeros_gerais() order by igreja$$,
   $$values ('Igreja A'::text, 'Cidade A'::text, true, 2, 1, 1),
            ('Igreja B'::text, 'Cidade B'::text, true, 1, 1, 1)$$,
-  'numeros_gerais: pessoas ativas, itens e entradas dos últimos 30 dias, por igreja');
+  'numeros_gerais: pessoas ativas, itens e chegadas dos últimos 30 dias, por igreja (toques de longe não contam)');
 select is(pg_get_function_result('checkin.numeros_gerais()'::regprocedure),
   'TABLE(igreja_id uuid, igreja text, cidade text, ativa boolean, pessoas integer, escalas_30d integer, checkins_30d integer)',
   'numeros_gerais devolve só estas colunas');

@@ -4,10 +4,10 @@ import type { Regras } from './regras'
 import type { Ponto, SituacaoEntrada, SituacaoSaida } from './tipos'
 
 /**
- * Resultado de um toque em Cheguei. A leitura só serve para calcular a distância e não sai daqui:
- * dentro do raio, a distância em metros inteiros; fora dele, arredondada aos 100 metros (distanciaAproximada).
+ * Resultado de um toque em Cheguei. A leitura só serve para decidir e não sai daqui. Distância só de quem
+ * ainda não chegou (fora do raio), arredondada aos 100 metros (distanciaAproximada); de quem chegou, nula.
  */
-export type EntradaAvaliada = { situacao: SituacaoEntrada; distanciaM: number }
+export type EntradaAvaliada = { situacao: SituacaoEntrada; distanciaM: number | null }
 
 export function avaliarEntrada(e: {
   agora: Date
@@ -30,7 +30,7 @@ export function avaliarEntrada(e: {
     return { situacao: 'fora_do_local', distanciaM: distanciaAproximada(distancia) }
   }
   const situacao = t <= j.limiteAtraso.getTime() ? 'presente' : 'atrasado'
-  return { situacao, distanciaM: Math.round(distancia) }
+  return { situacao, distanciaM: null }
 }
 
 export function avaliarSaida(e: {

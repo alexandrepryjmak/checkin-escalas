@@ -62,7 +62,7 @@ insert into checkin.itens_escala (id, igreja_id, evento_id, ministerio_id, vincu
 
 insert into checkin.registros (id, igreja_id, item_id, tipo, situacao, em, distancia_m) values
   ('70000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001', 'entrada', 'fora_do_local', '2026-12-06 21:55+00', 2000),
-  ('70000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000002', 'entrada', 'presente',      '2026-12-06 21:41+00', 30),
+  ('70000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000002', 'entrada', 'presente',      '2026-12-06 21:41+00', null),
   ('70000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000003', 'entrada', 'fora_do_local', '2026-12-06 21:50+00', 2500);
 
 insert into checkin.inscricoes_push (usuario_id, endpoint, chaves) values
@@ -127,7 +127,7 @@ select is((select count(*)::int from checkin.itens_escala), 3, 'consulta lê os 
 select is((select count(*)::int from checkin.vinculos), 6, 'consulta lê os vínculos da igreja');
 select is((select count(*)::int from checkin.registros_visiveis), 2, 'consulta lê os registros da igreja');
 select is((select distancia_m from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000001'), null, 'consulta recebe distância nula no registro fora_do_local');
-select is((select distancia_m from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000002'), 30, 'consulta recebe a distância de quem chegou (dentro do raio)');
+select is((select distancia_m from checkin.registros_visiveis where id = '70000000-0000-0000-0000-000000000002'), null, 'consulta não recebe distância de quem chegou (nenhuma é guardada)');
 select is(checkin.pode_ver_distancia('60000000-0000-0000-0000-000000000001'), false, 'pode_ver_distancia falso para consulta');
 select throws_ok($$insert into checkin.itens_escala (igreja_id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim) values ('a0000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000004', '40000000-0000-0000-0000-000000000001', '2026-12-13 22:00+00', '2026-12-14 00:00+00')$$, '42501', null, 'consulta não cria item');
 select is_empty($$update checkin.vinculos set nome = 'Outro' returning id$$, 'consulta não altera vínculos');

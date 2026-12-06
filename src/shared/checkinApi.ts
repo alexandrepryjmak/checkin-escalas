@@ -21,7 +21,8 @@ export type CodigoErroCheckin =
 export type SituacaoToqueEntrada = Extract<SituacaoEntrada, 'presente' | 'atrasado' | 'fora_do_local'>
 export type SituacaoToqueSaida = Extract<SituacaoSaida, 'confirmada' | 'encerrada_antes'>
 
-export type RespostaEntrada = { situacao: SituacaoToqueEntrada; distanciaM: number }
+/** Resposta ao voluntário: só a situação. Nenhuma distância volta ao celular. */
+export type RespostaEntrada = { situacao: SituacaoToqueEntrada }
 export type RespostaSaida = { situacao: SituacaoToqueSaida }
 
 /** Maior imprecisão (em metros) considerada no cálculo; acima disso vale este valor. Nada da leitura é guardado. */

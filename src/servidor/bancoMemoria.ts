@@ -72,6 +72,8 @@ export function criarBancoMemoria(): BancoMemoria {
       return b.aceites.some((a) => a.usuarioId === usuarioId && a.igrejaId === igrejaId && a.versao === versao && a.revogadoEm === null)
     },
     async aplicarEntrada(e) {
+      // como registrar_entrada (0012): distância só em fora_do_local
+      if (e.situacao !== 'fora_do_local' && e.distanciaM !== null) throw new Error('A distância só é guardada quando a pessoa ainda não chegou')
       const i = b.itens.get(e.itemId)
       if (!i || (i.entrada !== 'aguardando' && i.entrada !== 'fora_do_local')) return false
       i.entrada = e.situacao

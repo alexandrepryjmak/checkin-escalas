@@ -32,3 +32,12 @@ export class MinisterioJaExiste extends Error {
 }
 
 export type ResultadoImportacao = { criadas: number; jaCadastradas: number; ministeriosCriados: number }
+
+/** Ações gravadas pelas funções do dono da plataforma (0009) terminam assim; o dono não tem vínculo na igreja. */
+const SUFIXO_ACAO_DO_DONO = 'pelo dono da plataforma'
+
+/** Quem aparece como autor de uma linha do Registro da igreja. */
+export function autorDoRegistro(nomeDoVinculo: string | undefined, acao: string): string {
+  if (nomeDoVinculo) return nomeDoVinculo
+  return acao.endsWith(SUFIXO_ACAO_DO_DONO) ? 'Dono da plataforma' : 'Pessoa removida'
+}

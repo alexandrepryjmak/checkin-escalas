@@ -37,9 +37,10 @@ export interface Banco {
   termoVigente(usuarioId: string, igrejaId: string, versao: string): Promise<boolean>
   /**
    * Gravação atômica: muda a entrada só se ela ainda é aguardando ou fora_do_local e, só então,
-   * acrescenta o registro. Devolve se teve efeito. Nunca recebe coordenadas: só a situação, a hora e a distância.
+   * acrescenta o registro. Devolve se teve efeito. Nunca recebe coordenadas: só a situação, a hora e, apenas
+   * em fora_do_local, a distância aproximada (nula nos demais casos).
    */
-  aplicarEntrada(e: { itemId: string; situacao: SituacaoToqueEntrada; em: Date; distanciaM: number }): Promise<boolean>
+  aplicarEntrada(e: { itemId: string; situacao: SituacaoToqueEntrada; em: Date; distanciaM: number | null }): Promise<boolean>
   /** Gravação atômica: muda a saída só se ela é aguardando e houve entrada; devolve se teve efeito. */
   aplicarSaida(e: { itemId: string; situacao: SituacaoToqueSaida; em: Date }): Promise<boolean>
 }
@@ -104,11 +105,12 @@ export async function registrarCheckin(banco: Banco, e: EntradaCheckin): Promise
   const r = avaliarEntrada({ agora: e.agora, inicio: item.inicio, fim: item.fim, regras, local: item.local, leitura: leitura!, atual: item.entrada })
   if ('erro' in r) return falha(409, r.erro)
   const situacao = r.situacao as SituacaoToqueEntrada
-  // a leitura acaba aqui: o banco recebe só a situação, a hora e a distância (aproximada, fora do raio)
-  const gravou = await banco.aplicarEntrada({ itemId: item.id, situacao, em: e.agora, distanciaM: r.distanciaM })
+  // a leitura acaba aqui: o banco recebe só a situação, a hora e, de quem ainda não chegou, a distância aproximada
+  const distanciaM = situacao === 'fora_do_local' ? r.distanciaM : null
+  const gravou = await banco.aplicarEntrada({ itemId: item.id, situacao, em: e.agora, distanciaM })
   // perdeu a corrida para outro toque do mesmo item
   if (!gravou) return falha(409, 'ja_registrado')
-  return { status: 200, corpo: { situacao, distanciaM: r.distanciaM } }
+  return { status: 200, corpo: { situacao } }
 }
 
 export type Autenticador = (req: Request) => Promise<{ usuarioId: string; email: string }>

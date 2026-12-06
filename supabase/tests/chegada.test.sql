@@ -2,7 +2,7 @@
 -- ainda não chegou só aparece para o administrador e o líder daquele ministério, como a igreja permitir.
 -- Todos os nomes são inventados.
 begin;
-select plan(24);
+select plan(31);
 
 -- ===== As colunas e as funções antigas não existem mais =====
 select hasnt_column('checkin', 'registros', 'lat', 'registros não tem a coluna lat');
@@ -94,10 +94,30 @@ select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-0000000
 select is((select distancia_m from checkin.registros_visiveis), null, 'sem lider na regra, o líder do ministério recebe distância nula');
 reset role;
 
--- quem chegou: a distância (dentro do raio) aparece para todos que leem o registro
+-- quem chegou: nenhuma distância é guardada, e o banco recusa uma
 set local role service_role;
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
-select is(checkin.registrar_entrada('60000000-0000-0000-0000-000000000001', 'presente', '2026-12-06 21:58+00', 18), true, 'a chegada depois da tentativa de longe tem efeito');
+select throws_ok($$select checkin.registrar_entrada('60000000-0000-0000-0000-000000000001', 'presente', '2026-12-06 21:58+00', 18)$$,
+  '22023', null, 'chegada com distância é recusada');
+select is(checkin.registrar_entrada('60000000-0000-0000-0000-000000000001', 'presente', '2026-12-06 21:58+00', null), true, 'a chegada depois da tentativa de longe tem efeito');
+select is(checkin.registrar_saida('60000000-0000-0000-0000-000000000001', 'confirmada', '2026-12-06 23:58+00'), true, 'a saída tem efeito');
+reset role;
+select results_eq(
+  $$select situacao, distancia_m from checkin.registros where item_id = '60000000-0000-0000-0000-000000000001' order by em$$,
+  $$values ('fora_do_local'::text, 2400), ('presente'::text, null::int), ('confirmada'::text, null::int)$$,
+  'a chegada e a saída guardam distância nula; só a tentativa de longe guarda a distância');
+select throws_ok($$insert into checkin.registros (igreja_id, item_id, tipo, situacao, distancia_m) values ('a0000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001', 'entrada', 'atrasado', 30)$$,
+  '23514', null, 'a própria tabela recusa distância em registro que não é fora_do_local');
+
+-- consulta, a própria voluntária e o administrador com a regra vazia recebem distância nula em todo registro
+update checkin.regras_igreja set local_exato_para = '{}' where igreja_id = 'a0000000-0000-0000-0000-000000000001';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000004","email":"ulisses.consulta@exemplo.com","role":"authenticated"}', true);
+select results_eq($$select count(*)::int, count(distancia_m)::int from checkin.registros_visiveis$$, $$values (3, 0)$$, 'consulta: três registros, nenhuma distância');
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000005","email":"vera.vol@exemplo.com","role":"authenticated"}', true);
+select results_eq($$select count(*)::int, count(distancia_m)::int from checkin.registros_visiveis$$, $$values (3, 0)$$, 'voluntária: os próprios três registros, nenhuma distância');
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","email":"rita.admin@exemplo.com","role":"authenticated"}', true);
+select results_eq($$select count(*)::int, count(distancia_m)::int from checkin.registros_visiveis$$, $$values (3, 0)$$, 'administrador com a regra vazia: nenhuma distância');
 reset role;
 
 select * from finish();

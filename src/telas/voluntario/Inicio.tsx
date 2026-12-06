@@ -138,7 +138,7 @@ function CartaoEscala({ item, carga, agora, liberado, ocupado, aviso, destaque, 
 
 export function Inicio() {
   const dados = usarDados()
-  const { aceito, ocupado: ocupadoTermo, erro: erroTermo, aceitar } = usarTermo()
+  const { aceito, ocupado: ocupadoTermo, erro: erroTermo, erroLeitura, tentarDeNovo, aceitar } = usarTermo()
   const { vinculoAtivo } = usarSessao()
   const gestor = vinculoAtivo?.perfil !== 'voluntario'
   const liberado = aceito === true
@@ -220,6 +220,12 @@ export function Inicio() {
       )}
       <CartaoAvisos />
       {aceito === false && <p className="ajuda">Aceite o termo para avisar sua chegada</p>}
+      {erroLeitura && (
+        <div role="alert" className="cartao" data-testid="erro-termo">
+          <p>{erroLeitura} Confira a internet e toque em Tentar de novo.</p>
+          <button type="button" className="botao" onClick={tentarDeNovo}>Tentar de novo</button>
+        </div>
+      )}
       {erroCarga && <p role="alert" className="erro">{erroCarga}</p>}
       {!carga && !erroCarga && <p>Carregando.</p>}
       {carga && carga.itens.length === 0 && <p className="cartao">Você não tem escalas próximas.</p>}

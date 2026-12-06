@@ -85,10 +85,11 @@ export const ROTULO_SAIDA_PAINEL: Record<SituacaoSaida, string> = {
 
 /**
  * Distância aproximada de quem ainda não chegou, como o líder lê: "a cerca de 300 m do local" abaixo de 1 km,
- * "a cerca de 2,4 km do local" a partir de 1 km (vírgula decimal, uma casa).
+ * "a cerca de 2,4 km do local" a partir de 1 km (vírgula decimal, uma casa) e "a cerca de 2 km do local" no quilômetro inteiro.
  */
 export function rotuloDistancia(distanciaM: number): string {
   if (distanciaM < 1000) return `a cerca de ${Math.round(distanciaM)} m do local`
-  const km = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(distanciaM / 1000)
+  // uma casa decimal; quilômetro inteiro sem a casa ("2 km", não "2,0 km")
+  const km = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(Math.round(distanciaM / 100) / 10)
   return `a cerca de ${km} km do local`
 }

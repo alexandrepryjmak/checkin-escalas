@@ -114,29 +114,35 @@ describe('leitura inválida', () => {
     const r = await entrada(agoraFixo(), { ...LONGE, precisaoM: 5e9 })
     expect(r.status).toBe(200)
     expect(Object.keys(banco.registros[0]).sort()).toEqual(['distanciaM', 'em', 'itemId', 'situacao', 'tipo'])
+    expect(banco.registros[0].distanciaM).toBe(2000)
   })
 })
 
 describe('entrada', () => {
-  it('no raio grava só situação, hora e distância em metros inteiros', async () => {
+  it('no raio grava só situação e hora, com distância nula, e a resposta não traz distância', async () => {
     const r = await entrada(h('18:41'), { lat: TEMPLO.lat + 0.0003, lng: TEMPLO.lng, precisaoM: 12.6 })
-    expect(r).toEqual({ status: 200, corpo: { situacao: 'presente', distanciaM: 33 } })
+    expect(r).toEqual({ status: 200, corpo: { situacao: 'presente' } })
     expect(banco.registros).toEqual([
-      { itemId: ITEM, tipo: 'entrada', situacao: 'presente', em: h('18:41'), distanciaM: 33 },
+      { itemId: ITEM, tipo: 'entrada', situacao: 'presente', em: h('18:41'), distanciaM: null },
     ])
     expect(banco.itens.get(ITEM)!.entrada).toBe('presente')
   })
 
   it('depois da tolerância fica atrasado', async () => {
-    expect(await entrada(h('19:16'))).toEqual({ status: 200, corpo: { situacao: 'atrasado', distanciaM: 0 } })
+    expect(await entrada(h('19:16'))).toEqual({ status: 200, corpo: { situacao: 'atrasado' } })
   })
 
   it('a 2 km grava fora_do_local só com a distância arredondada aos 100 m, sem coordenadas', async () => {
     const r = await entrada(h('18:50'), { ...LONGE, precisaoM: 14.4 })
-    expect(r).toEqual({ status: 200, corpo: { situacao: 'fora_do_local', distanciaM: 2000 } })
+    expect(r).toEqual({ status: 200, corpo: { situacao: 'fora_do_local' } })
     expect(banco.registros).toEqual([{ itemId: ITEM, tipo: 'entrada', situacao: 'fora_do_local', em: h('18:50'), distanciaM: 2000 }])
     expect(JSON.stringify(banco.registros)).not.toMatch(/lat|lng|precisao|-26\.|-48\./)
     expect(banco.itens.get(ITEM)!.entrada).toBe('fora_do_local')
+  })
+
+  it('o banco em memória, como o real, recusa distância em chegada', async () => {
+    await expect(banco.aplicarEntrada({ itemId: ITEM, situacao: 'presente', em: h('18:41'), distanciaM: 30 })).rejects.toThrow()
+    expect(banco.registros).toHaveLength(0)
   })
 
   it('a leitura não vai para nenhum log', async () => {
@@ -153,8 +159,8 @@ describe('entrada', () => {
   it('fora do local e depois no raio dentro da janela vira presente', async () => {
     await entrada(h('18:45'), { ...LONGE, precisaoM: 10 })
     const r = await entrada(h('18:55'))
-    expect(r).toEqual({ status: 200, corpo: { situacao: 'presente', distanciaM: 0 } })
-    expect(banco.registros.map((x) => [x.situacao, x.distanciaM])).toEqual([['fora_do_local', 2000], ['presente', 0]])
+    expect(r).toEqual({ status: 200, corpo: { situacao: 'presente' } })
+    expect(banco.registros.map((x) => [x.situacao, x.distanciaM])).toEqual([['fora_do_local', 2000], ['presente', null]])
   })
 
   it('antes da janela devolve 409 fora_da_janela', async () => {
@@ -259,7 +265,7 @@ describe('tratarPedido (o que a função HTTP faz antes da regra)', () => {
     const corpo = JSON.stringify({ itemId: ITEM, tipo: 'entrada', ...naIgreja(), usuarioId: ELISA })
     const res = await tratarPedido(pedido(corpo), deps())
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ situacao: 'presente', distanciaM: 0 })
+    expect(await res.json()).toEqual({ situacao: 'presente' })
   })
 
   it('método diferente de POST devolve 405', async () => {

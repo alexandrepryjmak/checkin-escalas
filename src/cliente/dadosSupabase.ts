@@ -1,4 +1,4 @@
-import { EmailJaCadastrado, MinisterioJaExiste, type EntradaLog, type Local, type Ministerio, type NovaPessoa, type Pessoa } from '../shared/gestao'
+import { autorDoRegistro, EmailJaCadastrado, MinisterioJaExiste, type EntradaLog, type Local, type Ministerio, type NovaPessoa, type Pessoa } from '../shared/gestao'
 import { MSG_ESCALA_COMECOU, type Evento, type ItemEscala } from '../shared/escala'
 import { MENSAGEM_ULTIMO_ADMIN, normalizarEmail } from '../shared/pessoas'
 import { REGRAS_PADRAO, type Regras } from '../shared/regras'
@@ -531,9 +531,13 @@ export const dadosSupabase: Dados = {
     const cliente = obterCliente()
     // Tempo real: depende da tabela estar na publicação supabase_realtime (migração 0008). Se não estiver,
     // a tela continua se atualizando pela consulta periódica.
+    // Só INSERT e UPDATE: o Realtime não aplica RLS nem filtro a DELETE e mandaria a toda tela aberta o id dos
+    // itens apagados em qualquer igreja. Um item apagado some na consulta periódica (até 30 segundos).
+    const filtro = { schema: ESQUEMA, table: 'itens_escala', filter: `igreja_id=eq.${igrejaId}` }
     const canal = cliente
       .channel(`itens-escala-${igrejaId}`)
-      .on('postgres_changes', { event: '*', schema: ESQUEMA, table: 'itens_escala', filter: `igreja_id=eq.${igrejaId}` }, () => aoMudar())
+      .on('postgres_changes', { event: 'INSERT', ...filtro }, () => aoMudar())
+      .on('postgres_changes', { event: 'UPDATE', ...filtro }, () => aoMudar())
       .subscribe()
     return () => {
       void cliente.removeChannel(canal)
@@ -564,7 +568,7 @@ export const dadosSupabase: Dados = {
     return linhas.map<EntradaLog>((l) => ({
       id: l.id,
       em: l.em,
-      quem: (l.usuario_id && nomes.get(l.usuario_id)) || 'Pessoa removida',
+      quem: autorDoRegistro(l.usuario_id ? nomes.get(l.usuario_id) : undefined, l.acao),
       acao: l.acao,
       alvo: l.alvo ?? '',
     }))

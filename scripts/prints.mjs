@@ -166,7 +166,7 @@ try {
     await perfil(page, 'lider')
     await menu(page, 'Quem já chegou')
     await page.getByRole('heading', { name: 'Quem já chegou', exact: true }).waitFor()
-    await page.getByTestId('pessoa-linha').filter({ hasText: 'Bruno Lima' }).getByText('a cerca de 2,0 km do local').waitFor()
+    await page.getByTestId('pessoa-linha').filter({ hasText: 'Bruno Lima' }).getByText('a cerca de 2 km do local').waitFor()
     await aguardar(page)
     await salvar(page, 'gestao-4-quem-ja-chegou')
 

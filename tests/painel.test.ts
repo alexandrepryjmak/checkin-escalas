@@ -36,8 +36,9 @@ describe('rotuloDistancia', () => {
     expect(rotuloDistancia(300)).toBe('a cerca de 300 m do local')
     expect(rotuloDistancia(100)).toBe('a cerca de 100 m do local')
   })
-  it('a partir de 1 km, em quilômetros com vírgula e uma casa', () => {
-    expect(rotuloDistancia(1000)).toBe('a cerca de 1,0 km do local')
+  it('a partir de 1 km, em quilômetros com vírgula e uma casa; quilômetro inteiro sem a casa', () => {
+    expect(rotuloDistancia(1000)).toBe('a cerca de 1 km do local')
+    expect(rotuloDistancia(2000)).toBe('a cerca de 2 km do local')
     expect(rotuloDistancia(2400)).toBe('a cerca de 2,4 km do local')
     expect(rotuloDistancia(12300)).toBe('a cerca de 12,3 km do local')
   })

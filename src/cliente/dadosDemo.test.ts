@@ -180,8 +180,8 @@ describe('dadosDemo, chegada pela mesma regra do servidor', () => {
     const id = await escalarDiego(new Date(Date.now() + 10 * 60_000))
     await dadosDemo.aceitarTermo(IGREJA_DEMO.id)
     expect(await dadosDemo.fazerCheckin(id, { lat: TEMPLO.lat + 0.018, lng: TEMPLO.lng, precisaoM: 10 })).toMatchObject({ situacao: 'fora_do_local' })
-    expect(await dadosDemo.fazerCheckin(id, { ...TEMPLO, precisaoM: 10 })).toEqual({ situacao: 'presente', distanciaM: 0 })
-    expect(registrosDemo().map((r) => [r.situacao, r.distanciaM])).toEqual([['fora_do_local', 2000], ['presente', 0]])
+    expect(await dadosDemo.fazerCheckin(id, { ...TEMPLO, precisaoM: 10 })).toEqual({ situacao: 'presente' })
+    expect(registrosDemo().map((r) => [r.situacao, r.distanciaM])).toEqual([['fora_do_local', 2000], ['presente', null]])
     expect(JSON.stringify(registrosDemo())).not.toMatch(/lat|lng|precisao|-26\.|-48\./)
     const { itens } = await dadosDemo.listarMinhasEscalas(IGREJA_DEMO.id, 'vinculo-demo-diego', new Date(0))
     expect(itens[0]).toMatchObject({ entrada: 'presente', eventoNome: 'Culto de teste', localNome: 'Templo principal' })
@@ -264,6 +264,23 @@ describe('dadosDemo, quem já chegou', () => {
     expect((await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate)).itens.some((i) => i.distanciaM !== null)).toBe(true)
     definirPerfilDemo('lider')
     expect((await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate)).itens.every((i) => i.distanciaM === null)).toBe(true)
+  })
+
+  it('consulta, o voluntário e o administrador com a regra vazia recebem distância nula em todo registro', async () => {
+    await prepararForaDoLocal()
+    definirPerfilDemo('voluntario')
+    const { itens: meus } = await dadosDemo.listarMinhasEscalas(IGREJA_DEMO.id, 'vinculo-demo-diego', new Date(0))
+    await dadosDemo.fazerCheckin(meus[0].id, { ...TEMPLO, precisaoM: 10 })
+    expect(registrosDemo().map((r) => [r.situacao, r.distanciaM])).toEqual([['fora_do_local', 2000], ['presente', null]])
+    definirPerfilDemo('admin')
+    await dadosDemo.salvarRegras(IGREJA_DEMO.id, { ...(await dadosDemo.lerRegras(IGREJA_DEMO.id)), localExatoPara: [] })
+    for (const p of ['admin', 'consulta', 'lider'] as const) {
+      definirPerfilDemo(p)
+      expect((await dadosDemo.listarPresenca(IGREJA_DEMO.id, de, ate)).itens.every((i) => i.distanciaM === null)).toBe(true)
+    }
+    // o voluntário nunca recebe distância: nem na resposta do toque, nem nas próprias escalas
+    definirPerfilDemo('voluntario')
+    expect(JSON.stringify(await dadosDemo.listarMinhasEscalas(IGREJA_DEMO.id, 'vinculo-demo-diego', new Date(0)))).not.toMatch(/distancia/i)
   })
 
   it('líder só lê o próprio ministério; o período é [de, ate)', async () => {

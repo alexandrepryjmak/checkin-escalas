@@ -2,6 +2,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { nomeCurto } from './src/shared/nomeApp'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
@@ -24,7 +25,8 @@ export default defineConfig(({ mode }) => {
         },
         manifest: {
           name: nome,
-          short_name: nome.length > 12 ? 'Check-in' : nome,
+          // rótulo sob o ícone: segue VITE_NOME_APP (inteiro, primeira palavra ou começo do nome)
+          short_name: nomeCurto(nome),
           description: 'Confirmação de chegada dos voluntários nas escalas.',
           lang: 'pt-BR',
           dir: 'ltr',

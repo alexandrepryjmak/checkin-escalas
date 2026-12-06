@@ -86,7 +86,7 @@ test('Quem já chegou no formato do esboço, agrupado por ministério, e atualiz
   await page.clock.fastForward('00:05:00')
   await checkin(page, 'Bruno Lima', LONGE)
   await expect(linha(page, 'Bruno Lima')).toContainText('a caminho')
-  await expect(linha(page, 'Bruno Lima')).toContainText('a cerca de 2,0 km do local')
+  await expect(linha(page, 'Bruno Lima')).toContainText('a cerca de 2 km do local')
   await expect(linha(page, 'Bruno Lima')).toHaveClass(/marcador-neutro/)
 
   // 17h55: Diego sai antes do fim
@@ -165,7 +165,7 @@ test('líder vê a distância aproximada de quem está a caminho, sem mapa e sem
   await expect(contadores(page)).toContainText('Aguardando 2')
 
   await expect(linha(page, 'Bruno Lima')).toContainText('a caminho')
-  await expect(linha(page, 'Bruno Lima')).toContainText('a cerca de 2,0 km do local')
+  await expect(linha(page, 'Bruno Lima')).toContainText('a cerca de 2 km do local')
   // quem está aguardando não mostra distância
   await expect(linha(page, 'Diego Rocha')).not.toContainText('a cerca de')
   // sem link, sem botão, sem janela e sem mapa
