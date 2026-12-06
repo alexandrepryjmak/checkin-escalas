@@ -70,7 +70,7 @@ Consequência prática da penúltima decisão: o Alexandre precisa de duas conta
 ### Do Claude
 
 1. Registrar o resultado do piloto e as pendências em `claude/checkin-escalas-estado.md`, no projeto, a partir do que o Alexandre trouxer.
-2. Acertar a frase do termo que diz que a localização é lida também no check-out, o que o app não faz, junto com a revisão jurídica. Mudar o texto exige nova versão do termo.
+2. Rever o texto do termo com o Jurídico. Mudar o texto exige nova versão do termo.
 3. Corrigir o que o piloto mostrar e medir a duração da função `enviar-avisos` e o consumo de créditos.
 4. Itens menores adiados nas revisões, sem risco para o piloto: filtrar também por igreja nas alterações e exclusões do cliente (hoje só a segurança por linha cerca), aviso na tela quando o administrador troca o próprio e-mail e perde o vínculo, sem paginação no máximo de 2000 itens de escala por consulta.
 5. Antes de entrar a segunda igreja: revisar o termo e a política de privacidade já validados, e conferir de novo o plano gratuito do Supabase e da Netlify.

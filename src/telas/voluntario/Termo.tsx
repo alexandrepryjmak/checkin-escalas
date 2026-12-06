@@ -7,8 +7,9 @@ export function TextoTermo() {
       <p className="aviso-juridico">Texto em validação jurídica</p>
       <h3>O que é coletado</h3>
       <p>
-        A localização do seu celular, somente no momento em que você toca para fazer o check-in ou o check-out, e só
-        durante a janela de horário da sua escala. O aplicativo não acompanha você em nenhum outro momento.
+        A localização do seu celular, lida uma única vez, no momento em que você toca para fazer o check-in, e só
+        durante a janela de horário da sua escala. O check-out não lê a localização. O aplicativo não acompanha você
+        em nenhum outro momento.
       </p>
       <h3>O que fica guardado</h3>
       <p>
@@ -16,7 +17,10 @@ export function TextoTermo() {
         se você estiver fora do raio do local.
       </p>
       <h3>Quem pode ver</h3>
-      <p>O administrador da igreja e o líder do ministério em que você está escalado.</p>
+      <p>
+        O administrador da igreja e o líder do ministério em que você está escalado. O mapa mostrado ao líder, quando
+        alguém está fora do local, carrega as imagens do serviço OpenStreetMap.
+      </p>
       <h3>Por quanto tempo</h3>
       <p>Pelo prazo definido pela igreja. Se a igreja não definir outro, 12 meses.</p>
       <h3>Se você não aceitar</h3>

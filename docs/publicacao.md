@@ -316,6 +316,6 @@ select j.jobname, d.status, d.return_message, d.start_time
 
 8. Entrega real de aviso, instalação no iPhone, toque no aviso e abertura na escala certa. Isso é o roteiro do piloto, em `docs/roteiro-piloto.md`.
 
-9. Texto do termo. O termo mostrado ao voluntário diz que a localização é lida "no momento em que você toca para fazer o check-in ou o check-out". O app lê a localização só no check-in. O check-out não lê localização. O texto também está marcado como "em validação jurídica". Peça a revisão do texto antes de entrar a segunda igreja e, na mesma revisão, acerte esta frase. Mudar o texto exige mudar a versão do termo, e todos precisam aceitar de novo.
+9. Texto do termo. O texto está marcado como "em validação jurídica". Peça a revisão antes de entrar a segunda igreja. Mudar o texto exige mudar a versão do termo, e todos precisam aceitar de novo.
 
 10. Quem administra o projeto Supabase tem acesso técnico ao banco, inclusive às coordenadas guardadas. Isso é um compromisso de organização, não de código. Escreva na política de privacidade quem tem esse acesso e para quê.
