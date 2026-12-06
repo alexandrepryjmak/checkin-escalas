@@ -42,7 +42,7 @@ A tabela completa, com a origem de cada valor, está em `docs/publicacao.md`, pa
 
 ## Perfis
 
-Cinco perfis, com menus próprios: dono da plataforma, administrador da igreja, líder de ministério, consulta e voluntário. O login é só com conta Google. A pessoa entra se o e-mail da conta estiver cadastrado em Pessoas de alguma igreja ativa. Ao entrar, `checkin.vincular_pessoa()` liga a conta ao cadastro. Quem tem vínculo em mais de uma igreja escolhe a igreja no app. Quem tem perfil de gestão também pode ser escalado: o item Minhas escalas, no menu de administrador, líder e consulta, abre a mesma tela de check-in do voluntário.
+Cinco perfis, com menus próprios: dono da plataforma, administrador da igreja, líder de ministério, consulta e voluntário. O login é só com conta Google, e o banco impõe isso: dono e vínculos são reconhecidos pelo e-mail da identidade Google (`checkin.email_google()`), nunca pelo e-mail do token, então uma conta de e-mail e senha do mesmo projeto não ganha acesso. A pessoa entra se o e-mail da conta estiver cadastrado em Pessoas de alguma igreja ativa. Ao entrar, `checkin.vincular_pessoa()` liga a conta ao cadastro. Quem tem vínculo em mais de uma igreja escolhe a igreja no app. Quem tem perfil de gestão também pode ser escalado: o item Minhas escalas, no menu de administrador, líder e consulta, abre a mesma tela de check-in do voluntário.
 
 - Voluntário: Início, Histórico e Perfil.
 - Líder: Painel, Escalas, Relatório e Minhas escalas. Vê só os ministérios que lidera.

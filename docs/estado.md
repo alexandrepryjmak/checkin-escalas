@@ -59,7 +59,7 @@ Consequência prática da penúltima decisão: o Alexandre precisa de duas conta
 ### Do Alexandre
 
 1. Aplicar as 10 migrações no projeto `timer-pro-ao-vivo`, expor o esquema `checkin`, conferir as extensões e as duas rotinas, e conferir o dono das tabelas (guia `docs/publicacao.md`, passos 1 a 5).
-2. Ligar o login Google, desligando o cadastro por e-mail e senha, e cadastrar o e-mail do dono da plataforma (passos 6 e 7). Conferir antes se outro app do projeto depende do login por e-mail.
+2. Ligar o login Google (o cadastro por e-mail e senha de outros apps do projeto pode continuar, o app aceita só identidade Google) e cadastrar o e-mail do dono da plataforma (passos 6 e 7). Conferir antes se outro app do projeto depende do login por e-mail.
 3. Gerar as chaves VAPID, criar o site na Netlify com as variáveis e preencher o relógio dos avisos (passos 8 a 10).
 4. Criar a igreja Transforme e entrar como administrador (passo 11).
 5. Abrir o pull request com as imagens de `docs/prints` e executar o roteiro `docs/roteiro-piloto.md` em um Android e em um iPhone.
@@ -72,5 +72,5 @@ Consequência prática da penúltima decisão: o Alexandre precisa de duas conta
 1. Registrar o resultado do piloto e as pendências em `claude/checkin-escalas-estado.md`, no projeto, a partir do que o Alexandre trouxer.
 2. Acertar a frase do termo que diz que a localização é lida também no check-out, o que o app não faz, junto com a revisão jurídica. Mudar o texto exige nova versão do termo.
 3. Corrigir o que o piloto mostrar e medir a duração da função `enviar-avisos` e o consumo de créditos.
-4. Itens menores adiados nas revisões, sem risco para o piloto: filtrar também por igreja nas alterações e exclusões do cliente (hoje só a segurança por linha cerca), aviso na tela quando o administrador troca o próprio e-mail e perde o vínculo, sem paginação no máximo de 2000 itens de escala por consulta, e o dono da plataforma aceita o e-mail do token sem exigir que esteja verificado (por isso só o Google deve estar ligado).
+4. Itens menores adiados nas revisões, sem risco para o piloto: filtrar também por igreja nas alterações e exclusões do cliente (hoje só a segurança por linha cerca), aviso na tela quando o administrador troca o próprio e-mail e perde o vínculo, sem paginação no máximo de 2000 itens de escala por consulta.
 5. Antes de entrar a segunda igreja: revisar o termo e a política de privacidade já validados, e conferir de novo o plano gratuito do Supabase e da Netlify.

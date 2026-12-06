@@ -133,8 +133,8 @@ Parte C, o endereço do site (precisa do `<SEU-SITE>`, ver passo 9):
 
 Duas regras de segurança, também valem para o projeto inteiro:
 
-- Ligue somente o Google como forma de entrar. Em Authentication, Providers, desligue Email (cadastro e entrada por e-mail e senha). Deixe Anonymous sign-ins desligado. O motivo: o dono da plataforma é reconhecido pelo e-mail da conta que entrou. Com o Google, o e-mail vem confirmado. Com cadastro por e-mail e senha aberto, alguém poderia criar uma conta com o e-mail do dono.
-- Como o projeto é compartilhado, confirme antes que nenhum outro app dele entra por e-mail e senha. Se algum entrar, não dá para desligar. Nesse caso mantenha Confirm email ligado e peça ajuda ao Claude para rever o risco.
+- Ligue o provedor Google (Authentication, Providers, Google). Não é preciso desligar o cadastro por e-mail e senha do projeto: o app aceita só identidades Google, e isso é imposto no banco (migração `0011_identidade_google.sql`). O dono da plataforma e o vínculo de cada pessoa são reconhecidos pelo e-mail da identidade Google dela, nunca pelo e-mail do token. Uma conta de e-mail e senha, mesmo com o e-mail de um administrador ou do dono, não é ligada a nenhum vínculo, não é dono e não lê nada. Por isso os outros apps do projeto não são afetados.
+- Deixe Anonymous sign-ins desligado, por higiene (contas anônimas também não têm identidade Google e não acessam nada neste app).
 
 Como conferir: abra `https://<SEU-SITE>` num navegador, toque em entrar com Google e escolha uma conta. Você deve voltar ao site, já logado. Uma conta sem cadastro na igreja cai na tela "sem acesso", e isso é o esperado até o passo 11.
 
