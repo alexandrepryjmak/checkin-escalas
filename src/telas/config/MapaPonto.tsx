@@ -51,8 +51,8 @@ export function MapaPonto({ lat, lng, raioM, rotulo, onEscolher }: Props) {
     const raio = raioM !== null && Number.isFinite(raioM) && raioM > 0 ? raioM : 1
     if (!camadas.current) {
       camadas.current = {
-        circulo: L.circle(centro, { radius: raio, color: '#1f4e8c', weight: 2, fillOpacity: 0.15 }).addTo(m),
-        ponto: L.circleMarker(centro, { radius: 6, color: '#1f4e8c', fillColor: '#1f4e8c', fillOpacity: 1 }).addTo(m),
+        circulo: L.circle(centro, { radius: raio, color: '#333333', weight: 2, fillOpacity: 0.15 }).addTo(m),
+        ponto: L.circleMarker(centro, { radius: 6, color: '#333333', fillColor: '#333333', fillOpacity: 1 }).addTo(m),
       }
     } else {
       camadas.current.circulo.setLatLng(centro).setRadius(raio)

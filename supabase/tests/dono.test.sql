@@ -218,11 +218,15 @@ reset role;
 select is((select count(*)::int from checkin.vinculos where lower(trim(email)) = 'dono@plataforma.com'), 0, 'a recusa não criou vínculo para o dono');
 select is((select count(*)::int from checkin.log_acoes where alvo ilike '%dono@plataforma.com%'), 0, 'a recusa não gravou registro');
 
--- segunda cerca: um administrador cadastra o e-mail do dono em Pessoas
+-- segunda cerca: o cadastro de Pessoas recusa o e-mail do dono (0013)
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","email":"ana.admin@exemplo.com","role":"authenticated"}', true);
-select lives_ok($$insert into checkin.vinculos (igreja_id, nome, email, perfil, ativo) values ('a0000000-0000-0000-0000-000000000001', 'Igor Teles', 'dono@plataforma.com', 'admin', true)$$, 'o administrador da igreja A cadastra o e-mail do dono em Pessoas');
+select throws_ok($$insert into checkin.vinculos (igreja_id, nome, email, perfil, ativo) values ('a0000000-0000-0000-0000-000000000001', 'Igor Teles', 'dono@plataforma.com', 'admin', true)$$, '22023', 'Este e-mail é do dono da plataforma e não pode ser cadastrado em uma igreja', 'o administrador da igreja A não consegue cadastrar o e-mail do dono em Pessoas');
 reset role;
+-- terceira cerca: um vínculo antigo, gravado antes da recusa existir, continua sem dar acesso ao dono
+alter table checkin.vinculos disable trigger vinculos_recusar_email_do_dono;
+insert into checkin.vinculos (igreja_id, nome, email, perfil, ativo) values ('a0000000-0000-0000-0000-000000000001', 'Igor Teles', 'dono@plataforma.com', 'admin', true);
+alter table checkin.vinculos enable trigger vinculos_recusar_email_do_dono;
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000009","email":"dono@plataforma.com","role":"authenticated"}', true);
 select is((select count(*)::int from checkin.vincular_pessoa()), 0, 'vincular_pessoa não devolve vínculo ao dono');
