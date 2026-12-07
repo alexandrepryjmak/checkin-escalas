@@ -29,6 +29,12 @@ function conferirEscalaIniciada(erro: Falha): void {
   if (erro && erro.message.includes(MSG_ESCALA_COMECOU)) throw new Error(MSG_ESCALA_COMECOU)
 }
 
+/** O banco recusa o e-mail do dono da plataforma no cadastro de pessoas (22023); a tela mostra a mensagem limpa. */
+const MSG_EMAIL_DO_DONO = 'Este e-mail é do dono da plataforma e não pode ser cadastrado em uma igreja'
+function conferirEmailDoDono(erro: Falha): void {
+  if (erro && erro.message.includes(MSG_EMAIL_DO_DONO)) throw new Error(`${MSG_EMAIL_DO_DONO}. Use outra conta Google para essa pessoa.`)
+}
+
 function conferirMinisterio(erro: Falha): void {
   if (erro?.code === '23505') throw new MinisterioJaExiste()
 }
@@ -55,6 +61,7 @@ async function salvarPessoaRpc(igrejaId: string, id: string | null, pessoa: Nova
     p_ministerios: pessoa.ministerioIds,
   })
   conferirEmail(error)
+  conferirEmailDoDono(error)
   if (error?.code === '23514') throw new Error(MENSAGEM_ULTIMO_ADMIN)
   falhou('salvar_pessoa', error)
   return data as string
@@ -379,6 +386,7 @@ export const dadosSupabase: Dados = {
       p_igreja: igrejaId,
       p_pessoas: linhas.map((l) => ({ nome: l.nome.trim(), email: normalizarEmail(l.email), ministerio: l.ministerio.trim() })),
     })
+    conferirEmailDoDono(error)
     falhou('importar_pessoas', error)
     const r = data as { criadas: number; ja_cadastradas: number; ministerios_criados: number }
     return { criadas: r.criadas, jaCadastradas: r.ja_cadastradas, ministeriosCriados: r.ministerios_criados }

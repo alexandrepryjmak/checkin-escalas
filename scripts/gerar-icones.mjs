@@ -1,10 +1,10 @@
-// Gera os ícones neutros do app (fundo cinza-azulado e um sinal de visto branco). Sem dependências.
+// Gera os ícones neutros do app (fundo grafite e um sinal de visto ciano). Sem dependências.
 // Uso: node scripts/gerar-icones.mjs   (grava em public/icons)
 import { deflateSync } from 'node:zlib'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
-const FUNDO = [0x33, 0x41, 0x55]
-const TRACO = [0xff, 0xff, 0xff]
+const FUNDO = [0x33, 0x33, 0x33]
+const TRACO = [0x00, 0xd4, 0xff]
 
 function crc32(buf) {
   let c, crc = 0xffffffff

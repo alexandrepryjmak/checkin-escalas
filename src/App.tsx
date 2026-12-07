@@ -11,6 +11,7 @@ function Cabecalho() {
   const { perfilDemo, trocarPerfilDemo, vinculos, vinculoAtivo, trocarIgreja, usuario, sair } = usarSessao()
   return (
     <header className="cabecalho">
+      <div className="cabecalho-dentro">
       <div className="cabecalho-topo">
         <h1>{NOME_APP}</h1>
         {MODO_DEMO && <span className="selo-demo">Demonstração</span>}
@@ -47,6 +48,7 @@ function Cabecalho() {
           Sair
         </button>
       )}
+      </div>
     </header>
   )
 }
@@ -54,10 +56,10 @@ function Cabecalho() {
 function Conteudo() {
   const { carregando, erro, usuario, vinculos, vinculoAtivo, dono } = usarSessao()
 
-  if (carregando) return <p>Carregando.</p>
+  if (carregando) return <main className="area"><p>Carregando.</p></main>
   if (!usuario) return <Entrar />
-  if (erro) return <p role="alert" className="erro">Não foi possível carregar a sua sessão: {erro}</p>
-  if (vinculos.length === 0 && !dono) return <SemAcesso />
+  if (erro) return <main className="area"><p role="alert" className="erro">Não foi possível carregar a sua sessão: {erro}</p></main>
+  if (vinculos.length === 0 && !dono) return <main className="area"><SemAcesso /></main>
 
   const menu = menuDaSessao(vinculoAtivo?.perfil ?? null, dono)
   return (
@@ -69,7 +71,7 @@ function Conteudo() {
           </NavLink>
         ))}
       </nav>
-      <main>
+      <main className="area">
         <Rotas menu={menu} />
       </main>
     </>
@@ -83,6 +85,10 @@ export function App() {
         <ProvedorSessao>
           <Cabecalho />
           <Conteudo />
+          <footer className="rodape">
+            <p className="rodape-frase">Confirmação de chegada dos voluntários nas escalas.</p>
+            <p className="sobretitulo">{NOME_APP}</p>
+          </footer>
         </ProvedorSessao>
       </ProvedorDados>
     </BrowserRouter>

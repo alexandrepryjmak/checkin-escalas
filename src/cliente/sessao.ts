@@ -1,5 +1,6 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Vinculo } from '../shared/tipos'
+import { erroDeLoginNoEndereco, semErroDeLogin } from '../shared/erroLogin'
 import { escolherVinculo } from '../shared/vinculos'
 import { desativarAvisos } from './avisos'
 import { usarDados, type Dados, type DadosSessao } from './dados'
@@ -57,6 +58,20 @@ export async function encerrarSessao(dados: Pick<Dados, 'salvarInscricaoPush' | 
   await sairDoSupabase()
 }
 
+/** Lê o motivo de um login que falhou (devolvido no endereço) e limpa o endereço para ele não reaparecer. */
+function lerErroDeLogin(): string | null {
+  if (MODO_DEMO || typeof window === 'undefined') return null
+  const mensagem = erroDeLoginNoEndereco(window.location.href)
+  if (mensagem) {
+    try {
+      window.history.replaceState(null, '', semErroDeLogin(window.location.href))
+    } catch {
+      // sem acesso ao histórico: a mensagem aparece de novo se a pessoa recarregar
+    }
+  }
+  return mensagem
+}
+
 const ContextoSessao = createContext<Sessao | null>(null)
 
 export function ProvedorSessao({ children }: { children: ReactNode }) {
@@ -66,6 +81,7 @@ export function ProvedorSessao({ children }: { children: ReactNode }) {
   const [perfilDemo, setPerfilDemo] = useState<PerfilId>('admin')
   const [carga, setCarga] = useState<DadosSessao | null>(null)
   const [erro, setErro] = useState<string | null>(null)
+  const [erroLogin, setErroLogin] = useState<string | null>(lerErroDeLogin)
   const [igrejaId, setIgrejaId] = useState<string | null>(lerIgrejaLembrada)
 
   // Login real: acompanha a sessão do Supabase (inclui o retorno do Google).
@@ -123,11 +139,12 @@ export function ProvedorSessao({ children }: { children: ReactNode }) {
   }, [dados])
 
   const entrar = useCallback(async () => {
+    setErroLogin(null)
     const { error } = await obterCliente().auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: window.location.origin },
     })
-    if (error) setErro(error.message)
+    if (error) setErroLogin(`Não foi possível abrir a entrada com o Google. Motivo informado: ${error.message}`)
   }, [])
 
   const valor: Sessao = {
@@ -138,7 +155,7 @@ export function ProvedorSessao({ children }: { children: ReactNode }) {
     dono: carga?.dono ?? false,
     sair,
     carregando: autenticando || (usuario !== null && carga === null && erro === null),
-    erro,
+    erro: erro ?? (usuario ? null : erroLogin),
     entrar,
     perfilDemo: MODO_DEMO ? perfilDemo : null,
     trocarPerfilDemo: setPerfilDemo,
