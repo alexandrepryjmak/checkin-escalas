@@ -168,3 +168,12 @@ describe('cartões e gráficos', () => {
     expect(descreverFiltros({ ...FILTROS_VAZIOS, unidadeId: 'u2', funcaoId: 'f1' }, nomes)).toBe('Unidade: Campus Centro / Culto, Função: Vocal')
   })
 })
+
+describe('aviso de meses só com totais', () => {
+  it('nenhum, um ou vários meses', async () => {
+    const { avisoSoTotais } = await import('./relatorios')
+    expect(avisoSoTotais([])).toBeUndefined()
+    expect(avisoSoTotais(['2025-11-01'])).toBe('O mês nov/2025 só tem totais guardados, porque passou do prazo de guarda: entra na evolução e no volume, sem detalhe por pessoa.')
+    expect(avisoSoTotais(['2025-11-01', '2025-12-01', '2026-01-01'])).toMatch(/^Os meses nov\/2025, dez\/2025 e jan\/2026 só têm totais guardados/)
+  })
+})

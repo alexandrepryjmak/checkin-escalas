@@ -157,7 +157,8 @@ export function relatorioChegada(b: BaseRelatorio): Tabela {
 }
 
 const MESES_LONGOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
-const rotuloMes = (mes: string) => `${MESES_LONGOS[Number(mes.slice(5, 7)) - 1]}/${mes.slice(0, 4)}`
+/** 'nov/2025' para '2025-11-01'. */
+export const rotuloMes = (mes: string) => `${MESES_LONGOS[Number(mes.slice(5, 7)) - 1]}/${mes.slice(0, 4)}`
 export const SEM_DETALHE = 'sem detalhe'
 
 /** 2. Volume: escalas e pessoas escaladas por mês e por ano, com os totais guardados dos meses já limpos. */
@@ -432,4 +433,12 @@ export function descreverFiltros(f: Filtros, n: Nomes & { unidades: Unidade[] })
 export function textoCelula(c: Celula): string {
   if (ehContagem(c)) return c.p === null ? `${c.n} (sem dados)` : `${c.n} (${c.p}%)`
   return typeof c === 'number' ? String(c) : c
+}
+
+/** Aviso da tela e dos arquivos quando o período tem meses só com totais guardados. */
+export function avisoSoTotais(meses: string[]): string | undefined {
+  if (meses.length === 0) return undefined
+  const lista = meses.map(rotuloMes)
+  if (lista.length === 1) return `O mês ${lista[0]} só tem totais guardados, porque passou do prazo de guarda: entra na evolução e no volume, sem detalhe por pessoa.`
+  return `Os meses ${lista.slice(0, -1).join(', ')} e ${lista.at(-1)} só têm totais guardados, porque passaram do prazo de guarda: entram na evolução e no volume, sem detalhe por pessoa.`
 }
