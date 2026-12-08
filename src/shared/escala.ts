@@ -5,7 +5,7 @@ import type { SituacaoEntrada } from './tipos'
 export type Periodo = { inicio: Date; fim: Date }
 
 /** Um evento nomeado, por exemplo "Culto de domingo, 19h". */
-export type Evento = { id: string; nome: string; repeteSemanal: boolean }
+export type Evento = { id: string; nome: string; repeteSemanal: boolean; tipoEventoId?: string | null }
 
 /** Uma pessoa em um local por um período. */
 export type ItemEscala = {
@@ -17,6 +17,9 @@ export type ItemEscala = {
   inicio: Date
   fim: Date
   entrada: SituacaoEntrada
+  /** Função da pessoa nesta escala (do mesmo ministério), quando houver. */
+  funcaoId?: string | null
+  tipoEscalaId?: string | null
 }
 
 export type NovoItemEscala = Omit<ItemEscala, 'id' | 'entrada'>

@@ -7,6 +7,8 @@ export type MinhaEscala = {
   id: string
   eventoNome: string
   localNome: string
+  /** Função da pessoa nesta escala, quando houver. */
+  funcaoNome?: string | null
   inicio: Date
   fim: Date
   entrada: SituacaoEntrada

@@ -3,7 +3,8 @@ import type { Perfil } from './tipos'
 export type Local = { id: string; nome: string; endereco: string; lat: number; lng: number; raioM: number }
 export type NovoLocal = Omit<Local, 'id'>
 
-export type Ministerio = { id: string; nome: string }
+/** Ministério: a folha onde as pessoas são escaladas. Pode ficar debaixo de uma unidade da estrutura (0015). */
+export type Ministerio = { id: string; nome: string; unidadeId?: string | null }
 
 export type Pessoa = { id: string; nome: string; email: string; perfil: Perfil; ativo: boolean; ministerioIds: string[] }
 export type NovaPessoa = Omit<Pessoa, 'id'>

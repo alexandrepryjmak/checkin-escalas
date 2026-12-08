@@ -425,3 +425,72 @@ describe('dadosDemo, dono da plataforma', () => {
     await expect(dadosDemo.convidarAdmin(id, 'igor.teles@exemplo.com')).rejects.toThrow(msg)
   })
 })
+
+describe('dadosDemo, estrutura ministerial', () => {
+  const futuro = { inicio: new Date('2030-01-06T22:00:00Z'), fim: new Date('2030-01-07T00:00:00Z'), localId: 'local-templo' }
+
+  it('começa com três níveis, unidades em árvore, funções e tipos de exemplo', async () => {
+    const e = await dadosDemo.listarEstrutura(IGREJA_DEMO.id)
+    expect(e.niveis.map((n) => n.nome)).toEqual(['Campus', 'Área', 'Departamento'])
+    expect(e.unidades.length).toBeGreaterThanOrEqual(5)
+    expect((await dadosDemo.listarFuncoes(IGREJA_DEMO.id)).some((f) => f.nome === 'Vocal')).toBe(true)
+    expect((await dadosDemo.listarTipos(IGREJA_DEMO.id, 'evento')).length).toBeGreaterThan(0)
+    expect((await dadosDemo.listarTipos(IGREJA_DEMO.id, 'escala')).length).toBeGreaterThan(0)
+  })
+
+  it('líder de unidade passa a gerir os ministérios abaixo dela, e não os do lado', async () => {
+    definirPerfilDemo('lider')
+    expect((await dadosDemo.carregarSessao()).vinculos[0].ministeriosLiderados).toEqual(['ministerio-louvor'])
+    definirPerfilDemo('admin')
+    await dadosDemo.adicionarLideranca(IGREJA_DEMO.id, 'unidade-culto', 'vinculo-demo-bruno')
+    definirPerfilDemo('lider')
+    expect([...(await dadosDemo.carregarSessao()).vinculos[0].ministeriosLiderados].sort()).toEqual(['ministerio-louvor', 'ministerio-midia'])
+    await expect(dadosDemo.criarFuncao(IGREJA_DEMO.id, 'ministerio-midia', 'Iluminação')).resolves.toMatchObject({ nome: 'Iluminação' })
+    await expect(dadosDemo.criarFuncao(IGREJA_DEMO.id, 'ministerio-recepcao', 'Estacionamento')).rejects.toThrow()
+  })
+
+  it('mover a unidade muda o escopo na hora; ciclo é recusado', async () => {
+    await dadosDemo.adicionarLideranca(IGREJA_DEMO.id, 'unidade-culto', 'vinculo-demo-bruno')
+    await expect(dadosDemo.atualizarUnidade('unidade-centro', { nome: 'Campus Centro', nivelId: 'nivel-campus', paiId: 'unidade-musica' })).rejects.toThrow('abaixo dela')
+    await dadosDemo.atualizarUnidade('unidade-tecnica', { nome: 'Técnica', nivelId: 'nivel-departamento', paiId: 'unidade-acolhimento' })
+    definirPerfilDemo('lider')
+    expect((await dadosDemo.carregarSessao()).vinculos[0].ministeriosLiderados).toEqual(['ministerio-louvor'])
+  })
+
+  it('unidade com filhos ou ministérios não é apagada; vazia leva as lideranças junto', async () => {
+    await expect(dadosDemo.excluirUnidade('unidade-culto')).rejects.toThrow('abaixo dela')
+    await expect(dadosDemo.excluirUnidade('unidade-musica')).rejects.toThrow('abaixo dela')
+    await dadosDemo.definirUnidadeDoMinisterio('ministerio-louvor', null)
+    await dadosDemo.excluirUnidade('unidade-musica')
+    expect((await dadosDemo.listarEstrutura(IGREJA_DEMO.id)).liderancas.some((l) => l.unidadeId === 'unidade-musica')).toBe(false)
+  })
+
+  it('só líder ou administrador ativo lidera unidade; só o administrador mexe na estrutura e nos tipos', async () => {
+    await expect(dadosDemo.adicionarLideranca(IGREJA_DEMO.id, 'unidade-culto', 'vinculo-demo-diego')).rejects.toThrow('líder ou administrador')
+    definirPerfilDemo('lider')
+    await expect(dadosDemo.criarNivel(IGREJA_DEMO.id, { nome: 'Equipe', ordem: 4 })).rejects.toThrow()
+    await expect(dadosDemo.criarTipo(IGREJA_DEMO.id, 'evento', 'Vigília')).rejects.toThrow()
+    definirPerfilDemo('voluntario')
+    expect((await dadosDemo.listarEstrutura(IGREJA_DEMO.id)).unidades).toEqual([])
+  })
+
+  it('a função do item é do mesmo ministério; o voluntário vê a função da própria escala', async () => {
+    const ev = await dadosDemo.criarEvento(IGREJA_DEMO.id, 'Culto', 'tipo-evento-domingo')
+    expect(ev.tipoEventoId).toBe('tipo-evento-domingo')
+    const item = { ...futuro, eventoId: ev.id, ministerioId: 'ministerio-louvor', vinculoId: 'vinculo-demo-diego' }
+    await expect(dadosDemo.criarItensEscala(IGREJA_DEMO.id, [{ ...item, funcaoId: 'funcao-porta' }])).rejects.toThrow('não é deste ministério')
+    await dadosDemo.criarItensEscala(IGREJA_DEMO.id, [{ ...item, funcaoId: 'funcao-vocal', tipoEscalaId: 'tipo-escala-regular' }])
+    await expect(dadosDemo.excluirFuncao('funcao-vocal')).rejects.toThrow('em escalas')
+    await expect(dadosDemo.excluirTipo('evento', 'tipo-evento-domingo')).rejects.toThrow('em uso')
+    definirPerfilDemo('voluntario')
+    const minhas = await dadosDemo.listarMinhasEscalas(IGREJA_DEMO.id, 'vinculo-demo-diego', new Date('2029-01-01T00:00:00Z'))
+    expect(minhas.itens[0].funcaoNome).toBe('Vocal')
+    expect((await dadosDemo.listarFuncoes(IGREJA_DEMO.id)).map((f) => f.nome)).toEqual(['Vocal'])
+  })
+
+  it('nível: nome e ordem únicos; com unidades não é apagado', async () => {
+    await expect(dadosDemo.criarNivel(IGREJA_DEMO.id, { nome: 'campus', ordem: 9 })).rejects.toThrow('nome')
+    await expect(dadosDemo.criarNivel(IGREJA_DEMO.id, { nome: 'Equipe', ordem: 3 })).rejects.toThrow('ordem')
+    await expect(dadosDemo.excluirNivel('nivel-area')).rejects.toThrow('unidades')
+  })
+})
