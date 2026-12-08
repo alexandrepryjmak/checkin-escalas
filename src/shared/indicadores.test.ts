@@ -82,7 +82,7 @@ const ctx: ContextoFiltros = {
   tiposEvento: [{ id: 't-domingo', nome: 'Culto de domingo' }],
   tiposEscala: [{ id: 'te-regular', nome: 'Regular' }],
   locais: [{ id: 'l1', nome: 'Templo' }, { id: 'l2', nome: 'Sala' }],
-  funcoes: [{ id: 'f-vocal', nome: 'Vocal' }],
+  funcoes: [{ id: 'f-vocal', nome: 'Vocal', ministerioId: 'm-louvor' }],
 }
 
 describe('aplicarFiltros', () => {
@@ -121,7 +121,8 @@ describe('filtrarTotais', () => {
   })
   it('tipos, local e função pelo nome, sem diferenciar caixa', () => {
     expect(filtrarTotais(totais, { ...FILTROS_VAZIOS, localId: 'l2' }, ctx)).toHaveLength(1)
-    expect(filtrarTotais(totais, { ...FILTROS_VAZIOS, funcaoId: 'f-vocal' }, ctx)).toHaveLength(2)
+    // Vocal do Louvor: o total de Vocal de outro ministério (o apagado) não entra
+    expect(filtrarTotais(totais, { ...FILTROS_VAZIOS, funcaoId: 'f-vocal' }, ctx)).toHaveLength(1)
     expect(filtrarTotais(totais, { ...FILTROS_VAZIOS, tipoEventoId: 't-domingo' }, ctx)).toHaveLength(3)
     expect(filtrarTotais([total('2025-12-01', { tipoEventoNome: 'CULTO DE DOMINGO ' })], { ...FILTROS_VAZIOS, tipoEventoId: 't-domingo' }, ctx)).toHaveLength(1)
     expect(filtrarTotais(totais, { ...FILTROS_VAZIOS, tipoEscalaId: 'te-regular' }, ctx)).toHaveLength(0)

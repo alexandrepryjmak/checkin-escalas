@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { usarSessao } from '../../cliente/sessao'
 import {
-  avisoSoTotais, descreverFiltros, montarRelatorio, RELATORIOS, textoCelula, type BaseRelatorio, type IdRelatorio, type Tabela,
+  avisoSoTotais, descreverFiltros, montarRelatorio, PESSOA_FORA, RELATORIOS, textoCelula, type BaseRelatorio, type IdRelatorio, type Tabela,
 } from '../../shared/relatorios'
 import { BarraFiltros } from './analise/BarraFiltros'
 import { Exportacao } from './analise/Exportacao'
@@ -40,7 +40,7 @@ function TelaRelatorios({ igrejaId, igrejaNome, ministerioIdsDoLider }: { igreja
     if (!relatorio) return []
     const ids = [...new Set(relatorio.itens.map((i) => i.vinculoId))]
     return ids
-      .map((id) => ({ id, nome: relatorio.nomes.pessoas.find((p) => p.id === id)?.nome ?? 'Pessoa' }))
+      .map((id) => ({ id, nome: relatorio.nomes.pessoas.find((p) => p.id === id)?.nome ?? PESSOA_FORA }))
       .sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR'))
   }, [relatorio])
 

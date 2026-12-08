@@ -153,7 +153,7 @@ export type ContextoFiltros = {
   tiposEvento: { id: string; nome: string }[]
   tiposEscala: { id: string; nome: string }[]
   locais: { id: string; nome: string }[]
-  funcoes: { id: string; nome: string }[]
+  funcoes: { id: string; nome: string; ministerioId?: string }[]
 }
 
 /** Ministérios que o filtro de unidade e de ministério deixam passar; nulo quando nenhum dos dois está escolhido. */
@@ -192,7 +192,10 @@ export function filtrarTotais(totais: TotalMensal[], f: Filtros, ctx: ContextoFi
       (!f.tipoEventoId || mesmoNome(t.tipoEventoNome, nome(ctx.tiposEvento, f.tipoEventoId))) &&
       (!f.tipoEscalaId || mesmoNome(t.tipoEscalaNome, nome(ctx.tiposEscala, f.tipoEscalaId))) &&
       (!f.localId || mesmoNome(t.localNome, nome(ctx.locais, f.localId))) &&
-      (!f.funcaoId || mesmoNome(t.funcaoNome, nome(ctx.funcoes, f.funcaoId))),
+      // funções homônimas de ministérios diferentes não se misturam: o total precisa ser do ministério da função
+      (!f.funcaoId ||
+        (mesmoNome(t.funcaoNome, nome(ctx.funcoes, f.funcaoId)) &&
+          (ctx.funcoes.find((x) => x.id === f.funcaoId)?.ministerioId ?? t.ministerioId) === t.ministerioId)),
   )
 }
 
@@ -218,9 +221,12 @@ export function agrupar<T extends ItemIndicador>(
     somar(ind, categoria(i, regras, agora))
     mapa.set(k, ind)
   }
-  return [...mapa]
-    .map(([chave, ind]) => ({ chave, rotulo: rotuloDe(chave), ind }))
-    .sort((a, b) => b.ind.escalados - a.ind.escalados || b.ind.aAcontecer - a.ind.aAcontecer || a.rotulo.localeCompare(b.rotulo, 'pt-BR'))
+  return ordenarGrupos([...mapa].map(([chave, ind]) => ({ chave, rotulo: rotuloDe(chave), ind })))
+}
+
+/** Mais escalados primeiro (contando os que ainda vão acontecer no empate), depois o nome. */
+export function ordenarGrupos(grupos: LinhaGrupo[]): LinhaGrupo[] {
+  return grupos.sort((a, b) => b.ind.escalados - a.ind.escalados || b.ind.aAcontecer - a.ind.aAcontecer || a.rotulo.localeCompare(b.rotulo, 'pt-BR'))
 }
 
 /** Chave usada para "sem tipo", "sem função" e afins. */

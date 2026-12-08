@@ -3,7 +3,7 @@
 import { partesLocais } from './escala'
 import { caminhoDaUnidade, type Unidade } from './estrutura'
 import {
-  agrupar, categoria, chaveDoBalde, INDICADORES_ZERO, indicadoresDoTotal, percentual, ROTULO_CATEGORIA, SEM_CLASSIFICACAO,
+  agrupar, calcularIndicadores, categoria, chaveDoBalde, INDICADORES_ZERO, indicadoresDoTotal, ordenarGrupos, percentual, ROTULO_CATEGORIA, SEM_CLASSIFICACAO,
   serieEvolucao, somarIndicadores, type Categoria, type Filtros, type Indicadores, type ItemIndicador, type LinhaGrupo, type TotalMensal,
 } from './indicadores'
 import { ROTULO_SAIDA_PAINEL, rotuloDistancia } from './painel'
@@ -65,34 +65,90 @@ const nomeEm = (lista: { id: string; nome: string }[], id: string | null | undef
 
 const cp = (n: number, total: number): ContagemPct => ({ n, p: percentual(n, total) })
 
-const COLUNAS_CONTAGEM = ['Escalados', 'No horário', 'Depois do início', 'Longe do local', 'Sem confirmação', 'A acontecer']
-const celulasContagem = (ind: Indicadores): Celula[] => [
+/** Colunas de contagem; "Em andamento" só entra quando alguma linha tem escala com a janela ainda aberta. */
+const colunasContagem = (andamento: boolean) => [
+  'Escalados', 'No horário', 'Depois do início', 'Longe do local', 'Sem confirmação', ...(andamento ? ['Em andamento'] : []), 'A acontecer',
+]
+const celulasContagem = (ind: Indicadores, andamento: boolean): Celula[] => [
   ind.escalados,
   cp(ind.noHorario, ind.escalados),
   cp(ind.depoisDoInicio, ind.escalados),
   cp(ind.foraDoLocal, ind.escalados),
   cp(ind.semConfirmacao, ind.escalados),
+  ...(andamento ? [cp(ind.emAndamento, ind.escalados)] : []),
   ind.aAcontecer,
 ]
+const temAndamento = (inds: Indicadores[]) => inds.some((i) => i.emAndamento > 0)
+
+/** Indicadores do período: os itens vivos mais os totais guardados dos meses já limpos (contagens agregadas). */
+export function indicadoresDoPeriodo(b: BaseRelatorio): Indicadores {
+  return b.totais.reduce((s, t) => somarIndicadores(s, indicadoresDoTotal(t)), calcularIndicadores(b.itens, b.regras, b.agora))
+}
 
 // ---------- Agrupamentos de cada dimensão ----------
+// Os totais guardados (sem nomes de pessoas) entram nos agrupamentos pela dimensão que a tabela guarda: o nome
+// é ligado ao cadastro atual quando bate (sem diferenciar caixa); senão vira um grupo próprio com o nome guardado.
+
+const PREFIXO_NOME = 'nome:'
+const chaveNomeTotal = (nome: string) => nome.trim().toLowerCase()
+
+function agruparComTotais<T extends ItemIndicador>(
+  b: BaseRelatorio,
+  chaveItem: (i: T) => string,
+  rotuloDe: (chave: string) => string,
+  chaveTotal: (t: TotalMensal) => { chave: string; rotulo?: string },
+): LinhaGrupo[] {
+  const grupos = new Map(agrupar(b.itens as T[], chaveItem, rotuloDe, b.regras, b.agora).map((g) => [g.chave, g]))
+  for (const t of b.totais) {
+    const { chave, rotulo } = chaveTotal(t)
+    const g = grupos.get(chave) ?? { chave, rotulo: rotulo ?? rotuloDe(chave), ind: { ...INDICADORES_ZERO } }
+    g.ind = somarIndicadores(g.ind, indicadoresDoTotal(t))
+    grupos.set(chave, g)
+  }
+  return ordenarGrupos([...grupos.values()])
+}
+
+/** Liga um nome guardado ao cadastro atual (mesmo nome) ou cria a chave do nome. */
+function chavePorNome(lista: { id: string; nome: string }[], nome: string | null, rotuloNulo?: string): { chave: string; rotulo?: string } {
+  if (nome === null) return { chave: SEM_CLASSIFICACAO, rotulo: rotuloNulo }
+  const achado = lista.find((x) => chaveNomeTotal(x.nome) === chaveNomeTotal(nome))
+  return achado ? { chave: achado.id } : { chave: PREFIXO_NOME + chaveNomeTotal(nome), rotulo: nome }
+}
 
 const tipoDoEvento = (b: BaseRelatorio) => new Map(b.nomes.eventos.map((e) => [e.id, e.tipoEventoId ?? null]))
 
 export function porTipoDeEvento(b: BaseRelatorio): LinhaGrupo[] {
   const tipos = tipoDoEvento(b)
-  return agrupar(b.itens, (i) => tipos.get(i.eventoId) ?? SEM_CLASSIFICACAO, (k) => nomeEm(b.nomes.tiposEvento, k, 'Sem tipo de evento'), b.regras, b.agora)
+  return agruparComTotais(b, (i) => tipos.get(i.eventoId) ?? SEM_CLASSIFICACAO, (k) => nomeEm(b.nomes.tiposEvento, k, 'Sem tipo de evento'), (t) =>
+    chavePorNome(b.nomes.tiposEvento, t.tipoEventoNome),
+  )
 }
 export function porTipoDeEscala(b: BaseRelatorio): LinhaGrupo[] {
-  return agrupar(b.itens, (i) => i.tipoEscalaId ?? SEM_CLASSIFICACAO, (k) => nomeEm(b.nomes.tiposEscala, k, 'Sem tipo de escala'), b.regras, b.agora)
+  return agruparComTotais(b, (i) => i.tipoEscalaId ?? SEM_CLASSIFICACAO, (k) => nomeEm(b.nomes.tiposEscala, k, 'Sem tipo de escala'), (t) =>
+    chavePorNome(b.nomes.tiposEscala, t.tipoEscalaNome),
+  )
 }
+
+/** Nome do ministério; homônimos (em unidades diferentes) levam a unidade entre parênteses. */
+export function rotuloMinisterio(n: Nomes, id: string): string {
+  const m = n.ministerios.find((x) => x.id === id)
+  if (!m) return 'Ministério'
+  const homonimo = n.ministerios.some((x) => x.id !== id && chaveNomeTotal(x.nome) === chaveNomeTotal(m.nome))
+  if (!homonimo) return m.nome
+  return `${m.nome} (${m.unidadeId ? caminhoDaUnidade(n.unidades, m.unidadeId) || 'sem unidade' : 'sem unidade'})`
+}
+
 export function porMinisterio(b: BaseRelatorio): LinhaGrupo[] {
-  return agrupar(b.itens, (i) => i.ministerioId, (k) => nomeEm(b.nomes.ministerios, k, 'Ministério'), b.regras, b.agora)
+  return agruparComTotais(b, (i) => i.ministerioId, (k) => rotuloMinisterio(b.nomes, k), (t) =>
+    t.ministerioId && b.nomes.ministerios.some((m) => m.id === t.ministerioId)
+      ? { chave: t.ministerioId }
+      : { chave: PREFIXO_NOME + chaveNomeTotal(t.ministerioNome), rotulo: t.ministerioNome },
+  )
 }
 /** Função com o ministério ao lado: funções de ministérios diferentes podem ter o mesmo nome. */
 export function porFuncao(b: BaseRelatorio): LinhaGrupo[] {
-  return agrupar(
-    b.itens,
+  return agruparComTotais(
+    b,
     (i) => i.funcaoId ?? SEM_CLASSIFICACAO,
     (k) => {
       if (k === SEM_CLASSIFICACAO) return 'Sem função'
@@ -100,15 +156,21 @@ export function porFuncao(b: BaseRelatorio): LinhaGrupo[] {
       const m = f?.ministerioId ? nomeEm(b.nomes.ministerios, f.ministerioId, '') : ''
       return f ? (m ? `${f.nome} (${m})` : f.nome) : 'Função'
     },
-    b.regras,
-    b.agora,
+    (t) => {
+      if (t.funcaoNome === null) return { chave: SEM_CLASSIFICACAO }
+      const f = b.nomes.funcoes.find((x) => chaveNomeTotal(x.nome) === chaveNomeTotal(t.funcaoNome!) && (x.ministerioId ?? null) === t.ministerioId)
+      return f ? { chave: f.id } : { chave: `${PREFIXO_NOME}${chaveNomeTotal(t.funcaoNome)}|${chaveNomeTotal(t.ministerioNome)}`, rotulo: `${t.funcaoNome} (${t.ministerioNome})` }
+    },
   )
 }
 export function porLocal(b: BaseRelatorio): LinhaGrupo[] {
-  return agrupar(b.itens, (i) => i.localId, (k) => nomeEm(b.nomes.locais, k, 'Local'), b.regras, b.agora)
+  return agruparComTotais(b, (i) => i.localId, (k) => nomeEm(b.nomes.locais, k, 'Local'), (t) => chavePorNome(b.nomes.locais, t.localNome, 'Sem local'))
 }
 
 // ---------- Os oito relatórios ----------
+
+/** Pessoa que o perfil não lê mais (por exemplo, saiu do ministério do líder depois de escalada). */
+export const PESSOA_FORA = 'Pessoa fora do seu escopo'
 
 const ORDEM_CATEGORIA: Categoria[] = ['no_horario', 'depois_do_inicio', 'fora_do_local', 'sem_confirmacao', 'em_andamento', 'a_acontecer']
 const dataBr = (iso: string) => iso.split('-').reverse().join('/')
@@ -116,7 +178,7 @@ const capitalizar = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** 1. Chegada: por evento e horário, cada pessoa com a situação, a hora da chegada e, quando permitido, a distância aproximada. */
 export function relatorioChegada(b: BaseRelatorio): Tabela {
-  const nomePessoa = (id: string) => nomeEm(b.nomes.pessoas, id, 'Pessoa')
+  const nomePessoa = (id: string) => nomeEm(b.nomes.pessoas, id, PESSOA_FORA)
   const nomeEvento = (id: string) => nomeEm(b.nomes.eventos, id, 'Evento')
   const nomeLocal = (id: string) => nomeEm(b.nomes.locais, id, 'Local')
   const linhas = b.itens
@@ -141,7 +203,7 @@ export function relatorioChegada(b: BaseRelatorio): Tabela {
         nomeEm(b.nomes.ministerios, i.ministerioId, 'Ministério'),
         nomeEm(b.nomes.funcoes, i.funcaoId, ''),
         nomePessoa(i.vinculoId),
-        c === 'em_andamento' ? 'Aguardando' : ROTULO_CATEGORIA[c],
+        ROTULO_CATEGORIA[c],
         chegou && i.entradaEm ? partesLocais(i.entradaEm, b.fuso).hora : '',
         c === 'fora_do_local' && i.distanciaM != null ? capitalizar(rotuloDistancia(i.distanciaM)) : '',
         chegou && i.saida ? capitalizar(ROTULO_SAIDA_PAINEL[i.saida]) : '',
@@ -190,23 +252,18 @@ export function relatorioVolume(b: BaseRelatorio): Tabela {
       a.comTotais = true
     })
   }
-  const linha = (rotulo: string, a: Acumulado): Celula[] => [
-    rotulo,
-    a.ind.escalados,
-    a.comTotais ? SEM_DETALHE : a.pessoas.size,
-    cp(a.ind.noHorario, a.ind.escalados),
-    cp(a.ind.depoisDoInicio, a.ind.escalados),
-    cp(a.ind.foraDoLocal, a.ind.escalados),
-    cp(a.ind.semConfirmacao, a.ind.escalados),
-    a.ind.aAcontecer,
-  ]
+  const andamento = temAndamento([...anos.values()].map((a) => a.ind))
+  const linha = (rotulo: string, a: Acumulado): Celula[] => {
+    const [escalados, ...resto] = celulasContagem(a.ind, andamento)
+    return [rotulo, escalados, a.comTotais ? SEM_DETALHE : a.pessoas.size, ...resto]
+  }
   const linhas: Celula[][] = []
   for (const [mes, a] of [...meses].sort(([x], [y]) => x.localeCompare(y))) linhas.push(linha(rotuloMes(mes), a))
   for (const [ano, a] of [...anos].sort(([x], [y]) => x.localeCompare(y))) linhas.push(linha(`Total de ${ano}`, a))
   return {
     id: 'volume',
     titulo: 'Volume',
-    colunas: ['Período', 'Escalas', 'Pessoas escaladas', 'No horário', 'Depois do início', 'Longe do local', 'Sem confirmação', 'A acontecer'],
+    colunas: ['Período', 'Escalas', 'Pessoas escaladas', ...colunasContagem(andamento).slice(1)],
     linhas,
     nota: b.totais.length > 0 ? 'Meses com totais guardados após o prazo de guarda não têm o detalhe por pessoa.' : undefined,
   }
@@ -243,7 +300,8 @@ export function mesesDoPeriodo(p: { de: string; ate: string }): string[] {
 }
 
 function tabelaDeGrupos(id: IdRelatorio, titulo: string, coluna: string, grupos: LinhaGrupo[]): Tabela {
-  return { id, titulo, colunas: [coluna, ...COLUNAS_CONTAGEM], linhas: grupos.map((g) => [g.rotulo, ...celulasContagem(g.ind)]) }
+  const andamento = temAndamento(grupos.map((g) => g.ind))
+  return { id, titulo, colunas: [coluna, ...colunasContagem(andamento)], linhas: grupos.map((g) => [g.rotulo, ...celulasContagem(g.ind, andamento)]) }
 }
 
 export function relatorioTipoEvento(b: BaseRelatorio): Tabela {
@@ -262,26 +320,31 @@ export function relatorioMinisterio(b: BaseRelatorio): Tabela {
     const u = b.nomes.ministerios.find((m) => m.id === ministerioId)?.unidadeId
     return u ? caminhoDaUnidade(b.nomes.unidades, u) || 'Sem unidade' : 'Sem unidade'
   }
+  const grupos = porMinisterio(b)
+  const andamento = temAndamento(grupos.map((g) => g.ind))
   return {
     id: 'ministerio',
     titulo: 'Por ministério',
-    colunas: ['Unidade', 'Ministério', ...COLUNAS_CONTAGEM],
-    linhas: porMinisterio(b).map((g) => [unidadeDe(g.chave), g.rotulo, ...celulasContagem(g.ind)]),
+    colunas: ['Unidade', 'Ministério', ...colunasContagem(andamento)],
+    linhas: grupos.map((g) => [unidadeDe(g.chave), g.rotulo, ...celulasContagem(g.ind, andamento)]),
   }
 }
 
 /** 7. Por local: chegadas confirmadas no local (no horário ou depois do início) e toques longe do local. */
 export function relatorioLocal(b: BaseRelatorio): Tabela {
+  const grupos = porLocal(b)
+  const andamento = temAndamento(grupos.map((g) => g.ind))
   return {
     id: 'local',
     titulo: 'Por local',
-    colunas: ['Local', 'Escalados', 'Chegadas confirmadas no local', 'Toques longe do local', 'Sem confirmação', 'A acontecer'],
-    linhas: porLocal(b).map((g) => [
+    colunas: ['Local', 'Escalados', 'Chegadas confirmadas no local', 'Toques longe do local', 'Sem confirmação', ...(andamento ? ['Em andamento'] : []), 'A acontecer'],
+    linhas: grupos.map((g) => [
       g.rotulo,
       g.ind.escalados,
       cp(g.ind.noHorario + g.ind.depoisDoInicio, g.ind.escalados),
       cp(g.ind.foraDoLocal, g.ind.escalados),
       cp(g.ind.semConfirmacao, g.ind.escalados),
+      ...(andamento ? [cp(g.ind.emAndamento, g.ind.escalados)] : []),
       g.ind.aAcontecer,
     ]),
   }
@@ -289,14 +352,15 @@ export function relatorioLocal(b: BaseRelatorio): Tabela {
 
 /** 8. Por pessoa, em ordem alfabética. */
 export function relatorioPessoa(b: BaseRelatorio): Tabela {
-  const grupos = agrupar(b.itens, (i) => i.vinculoId, (k) => nomeEm(b.nomes.pessoas, k, 'Pessoa'), b.regras, b.agora).sort((x, y) =>
+  const grupos = agrupar(b.itens, (i) => i.vinculoId, (k) => nomeEm(b.nomes.pessoas, k, PESSOA_FORA), b.regras, b.agora).sort((x, y) =>
     x.rotulo.localeCompare(y.rotulo, 'pt-BR'),
   )
+  const andamento = temAndamento(grupos.map((g) => g.ind))
   return {
     id: 'pessoa',
     titulo: 'Por pessoa',
-    colunas: ['Pessoa', 'Escalas', 'No horário', 'Depois do início', 'Longe do local', 'Sem confirmação', 'A acontecer'],
-    linhas: grupos.map((g) => [g.rotulo, ...celulasContagem(g.ind)]),
+    colunas: ['Pessoa', 'Escalas', ...colunasContagem(andamento).slice(1)],
+    linhas: grupos.map((g) => [g.rotulo, ...celulasContagem(g.ind, andamento)]),
   }
 }
 
@@ -439,6 +503,7 @@ export function textoCelula(c: Celula): string {
 export function avisoSoTotais(meses: string[]): string | undefined {
   if (meses.length === 0) return undefined
   const lista = meses.map(rotuloMes)
-  if (lista.length === 1) return `O mês ${lista[0]} só tem totais guardados, porque passou do prazo de guarda: entra na evolução e no volume, sem detalhe por pessoa.`
-  return `Os meses ${lista.slice(0, -1).join(', ')} e ${lista.at(-1)} só têm totais guardados, porque passaram do prazo de guarda: entram na evolução e no volume, sem detalhe por pessoa.`
+  const fim = 'entram nos indicadores, nos gráficos e nos relatórios de volume e por grupo, mas não no relatório por pessoa nem na lista de chegada.'
+  if (lista.length === 1) return `O mês ${lista[0]} só tem totais guardados, porque passou do prazo de guarda: ${fim.replace('entram', 'entra')}`
+  return `Os meses ${lista.slice(0, -1).join(', ')} e ${lista.at(-1)} só têm totais guardados, porque passaram do prazo de guarda: ${fim}`
 }

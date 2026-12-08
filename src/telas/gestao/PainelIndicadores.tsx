@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
 import { Navigate } from 'react-router-dom'
 import { usarSessao } from '../../cliente/sessao'
-import { calcularIndicadores, rotuloPercentual } from '../../shared/indicadores'
-import { avisoSoTotais, cartoesIndicadores, descreverFiltros, graficosDoPainel, type IdRelatorio } from '../../shared/relatorios'
+import { rotuloPercentual } from '../../shared/indicadores'
+import { avisoSoTotais, cartoesIndicadores, descreverFiltros, graficosDoPainel, indicadoresDoPeriodo, type IdRelatorio } from '../../shared/relatorios'
 import { BarraFiltros } from './analise/BarraFiltros'
 import { Exportacao } from './analise/Exportacao'
 import { usarAnalise } from './analise/usarAnalise'
@@ -30,7 +30,7 @@ export function PainelIndicadores() {
 function TelaPainel({ igrejaId, igrejaNome, ministerioIdsDoLider }: { igrejaId: string; igrejaNome: string; ministerioIdsDoLider: string[] | null }) {
   const analise = usarAnalise(igrejaId, ministerioIdsDoLider, { registros: false })
   const { relatorio, nomes } = analise
-  const indicadores = useMemo(() => (relatorio ? calcularIndicadores(relatorio.itens, relatorio.regras, relatorio.agora) : null), [relatorio])
+  const indicadores = useMemo(() => (relatorio ? indicadoresDoPeriodo(relatorio) : null), [relatorio])
   const graficos = useMemo(() => (relatorio ? graficosDoPainel(relatorio) : []), [relatorio])
   const aviso = avisoSoTotais(analise.soComTotais)
 
@@ -48,7 +48,7 @@ function TelaPainel({ igrejaId, igrejaNome, ministerioIdsDoLider }: { igrejaId: 
       {relatorio && indicadores && (
         <>
           {aviso && <p className="aviso-totais">{aviso}</p>}
-          {indicadores.escalados === 0 && indicadores.aAcontecer === 0 && aviso === undefined && <p className="ajuda">Nenhuma escala neste período.</p>}
+          {indicadores.escalados === 0 && indicadores.aAcontecer === 0 && <p className="ajuda">Nenhuma escala neste período.</p>}
           <ul className="indicadores" aria-label="Indicadores" data-testid="indicadores">
             {cartoesIndicadores(indicadores).map((c) => (
               <li key={c.rotulo} className="indicador">
@@ -59,7 +59,7 @@ function TelaPainel({ igrejaId, igrejaNome, ministerioIdsDoLider }: { igrejaId: 
             ))}
           </ul>
           <p className="ajuda">
-            Escalados são as escalas do período que já começaram. Os percentuais são sobre os escalados. Longe do local conta quem tocou em Cheguei antes de chegar e não confirmou depois.
+            Escalados são as escalas do período que já começaram, somadas aos totais guardados dos meses que passaram do prazo de guarda. Os percentuais são sobre os escalados. Longe do local conta quem tocou em Cheguei antes de chegar e não confirmou depois.
           </p>
           <Exportacao
             pacote={() =>

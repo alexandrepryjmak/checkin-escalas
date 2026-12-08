@@ -173,7 +173,71 @@ describe('aviso de meses só com totais', () => {
   it('nenhum, um ou vários meses', async () => {
     const { avisoSoTotais } = await import('./relatorios')
     expect(avisoSoTotais([])).toBeUndefined()
-    expect(avisoSoTotais(['2025-11-01'])).toBe('O mês nov/2025 só tem totais guardados, porque passou do prazo de guarda: entra na evolução e no volume, sem detalhe por pessoa.')
+    expect(avisoSoTotais(['2025-11-01'])).toBe('O mês nov/2025 só tem totais guardados, porque passou do prazo de guarda: entra nos indicadores, nos gráficos e nos relatórios de volume e por grupo, mas não no relatório por pessoa nem na lista de chegada.')
     expect(avisoSoTotais(['2025-11-01', '2025-12-01', '2026-01-01'])).toMatch(/^Os meses nov\/2025, dez\/2025 e jan\/2026 só têm totais guardados/)
+  })
+})
+
+describe('totais guardados nos indicadores e nos agrupamentos', () => {
+  const t = (extra: Partial<TotalMensal>): TotalMensal => ({
+    mes: '2026-11-01', ministerioId: 'm1', ministerioNome: 'Louvor', tipoEventoNome: 'culto de DOMINGO', tipoEscalaNome: null, localNome: 'Templo principal',
+    funcaoNome: 'Vocal', escalados: 10, noHorario: 6, depoisDoInicio: 2, foraDoLocal: 1, semConfirmacao: 1, ...extra,
+  })
+  const totais = [
+    t({}),
+    t({ ministerioId: 'apagado', ministerioNome: 'Kids', tipoEventoNome: 'Vigília', localNome: 'Ginásio', funcaoNome: 'Vocal' }),
+    t({ ministerioId: 'm2', ministerioNome: 'Recepção', funcaoNome: 'Vocal', escalados: 4, noHorario: 4, depoisDoInicio: 0, foraDoLocal: 0, semConfirmacao: 0 }),
+  ]
+  const b = base(itensExemplo, totais)
+
+  it('a soma dos cartões bate com o total do Volume (vivos mais totais)', async () => {
+    const { indicadoresDoPeriodo } = await import('./relatorios')
+    const ind = indicadoresDoPeriodo(b)
+    const volume = montarRelatorio('volume', b)
+    const totaisAno = volume.linhas.filter((l) => String(l[0]).startsWith('Total de'))
+    expect(ind.escalados).toBe(totaisAno.reduce((s, l) => s + (l[1] as number), 0))
+    expect(ind.escalados).toBe(4 + 24)
+    const c = cartoesIndicadores(ind)
+    expect(c.find((x) => x.rotulo === 'Escalados')?.valor).toBe(28)
+    expect(c.find((x) => x.rotulo === 'No horário')?.valor).toBe(1 + 16)
+  })
+  it('por ministério: id atual, ministério apagado pelo nome guardado; tipo de evento pelo nome sem caixa; função do mesmo ministério', () => {
+    expect(montarRelatorio('ministerio', b).linhas.map((l) => [l[1], l[2]])).toEqual([['Louvor', 13], ['Kids', 10], ['Recepção', 5]])
+    expect(montarRelatorio('tipo_evento', b).linhas.map((l) => [l[0], l[1]])).toEqual([['Culto de domingo', 17], ['Vigília', 10], ['Sem tipo de evento', 1]])
+    expect(montarRelatorio('local', b).linhas.map((l) => [l[0], l[1]])).toEqual([['Templo principal', 17], ['Ginásio', 10], ['Sala de ensaio', 1]])
+    // "Vocal" do Louvor liga à função cadastrada; o de Kids e o da Recepção ficam com o ministério ao lado
+    expect(montarRelatorio('funcao', b).linhas.map((l) => [l[0], l[1]])).toEqual([['Vocal (Louvor)', 11], ['Vocal (Kids)', 10], ['Vocal (Recepção)', 4], ['Sem função', 3]])
+    const g = graficosDoPainel(b).find((x) => x.id === 'ministerio')!
+    expect(g.categorias).toEqual(['Louvor', 'Kids', 'Recepção'])
+  })
+  it('por pessoa e chegada ficam sem os totais', () => {
+    expect(montarRelatorio('pessoa', b).linhas.reduce((s, l) => s + (l[1] as number), 0)).toBe(4)
+    expect(montarRelatorio('chegada', b).linhas).toHaveLength(4)
+  })
+})
+
+describe('ajustes da revisão', () => {
+  it('em andamento: rótulo igual ao do cartão e coluna própria nas tabelas quando há algum', () => {
+    const agoraMesmo = new Date(AGORA.getTime() - 10 * 60_000).toISOString()
+    const b = base([...itensExemplo, item('aguardando', agoraMesmo, { vinculoId: 'p3' })])
+    expect(montarRelatorio('chegada', b).linhas.at(-1)?.[7]).toBe('Em andamento')
+    for (const id of ['tipo_evento', 'ministerio', 'local', 'pessoa', 'volume'] as const) {
+      const t = montarRelatorio(id, b)
+      expect(t.colunas, id).toContain('Em andamento')
+      expect(t.linhas.every((l) => l.length === t.colunas.length), id).toBe(true)
+    }
+    expect(montarRelatorio('pessoa', base(itensExemplo)).colunas).not.toContain('Em andamento')
+  })
+  it('ministérios homônimos levam a unidade no rótulo', async () => {
+    const { rotuloMinisterio } = await import('./relatorios')
+    const n = { ...nomes, ministerios: [...nomes.ministerios, { id: 'm3', nome: 'Louvor', unidadeId: null }] }
+    expect(rotuloMinisterio(n, 'm1')).toBe('Louvor (Campus Centro / Culto / Música)')
+    expect(rotuloMinisterio(n, 'm3')).toBe('Louvor (sem unidade)')
+    expect(rotuloMinisterio(nomes, 'm1')).toBe('Louvor')
+  })
+  it('pessoa que o perfil não lê aparece como fora do escopo', async () => {
+    const { PESSOA_FORA } = await import('./relatorios')
+    const t = montarRelatorio('pessoa', base([item('presente', '2026-12-06T12:00:00Z', { vinculoId: 'desconhecida' })]))
+    expect(t.linhas[0][0]).toBe(PESSOA_FORA)
   })
 })

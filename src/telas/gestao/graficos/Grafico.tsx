@@ -80,7 +80,7 @@ function Barras({ grafico, idTitulo }: { grafico: DadosGrafico; idTitulo: string
           const y = k * alturaLinha + 4
           let x = rotuloL
           return (
-            <g key={c}>
+            <g key={k}>
               <text x={rotuloL - 8} y={y + alturaLinha / 2} textAnchor="end" dominantBaseline="middle" fontSize="12" fill={TEXTO}>
                 {c.length > 26 ? `${c.slice(0, 25)}…` : c}
               </text>

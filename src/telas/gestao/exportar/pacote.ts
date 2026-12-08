@@ -1,7 +1,6 @@
 // O que vai para os três arquivos (Excel, PDF e PowerPoint): tudo já em texto e números, sem coordenadas,
 // sem e-mails. Leve: as bibliotecas pesadas só carregam dentro de cada montador, por import dinâmico.
-import { cartoesIndicadores, graficosDoPainel, montarRelatorio, rotuloPeriodo, type BaseRelatorio, type Cartao, type Grafico, type IdRelatorio, type Tabela } from '../../../shared/relatorios'
-import { calcularIndicadores } from '../../../shared/indicadores'
+import { cartoesIndicadores, graficosDoPainel, indicadoresDoPeriodo, montarRelatorio, rotuloPeriodo, type BaseRelatorio, type Cartao, type Grafico, type IdRelatorio, type Tabela } from '../../../shared/relatorios'
 
 export type Pacote = {
   igreja: string
@@ -58,7 +57,8 @@ export function montarPacote(a: {
     filtros: a.filtros,
     geradoEm: a.geradoEm ?? new Date(),
     fuso: a.base.fuso,
-    cartoes: cartoesIndicadores(calcularIndicadores(a.base.itens, a.base.regras, a.base.agora)),
+    // os cartões somam os totais guardados do período: são contagens agregadas, como o Volume
+    cartoes: cartoesIndicadores(indicadoresDoPeriodo(a.base)),
     graficos: graficosDoPainel(a.base),
     tabelas: a.relatorios.map((id) => montarRelatorio(id, a.base)),
     aviso: a.aviso,
