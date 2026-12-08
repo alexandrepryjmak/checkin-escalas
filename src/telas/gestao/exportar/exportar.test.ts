@@ -6,7 +6,7 @@ import { descreverFiltros, RELATORIOS, type BaseRelatorio, type ItemRelatorio, t
 import { montarXlsx, nomeDeAba } from './excel'
 import { montarPacote, nomeDoArquivo, paraNomeDeArquivo } from './pacote'
 import { montarPdf, textoPdf } from './pdf'
-import { LINHAS_POR_SLIDE, montarPptx, pedacos } from './pptx'
+import { LINHAS_POR_SLIDE, MAX_SLIDES_POR_TABELA, montarPptx, pedacos } from './pptx'
 
 const H = 3600_000
 const AGORA = new Date('2026-12-08T15:00:00Z')
@@ -146,8 +146,8 @@ describe('PowerPoint', () => {
     const slides = Object.keys(zip.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))
     const graficos = Object.keys(zip.files).filter((n) => /^ppt\/charts\/chart\d+\.xml$/.test(n))
     expect(graficos).toHaveLength(6)
-    // capa + indicadores + 6 gráficos + tabelas (chegada: 120 linhas = 10 slides; demais: 1 cada)
-    const tabelas = pacote.tabelas.reduce((s, t) => s + pedacos(t.linhas).length, 0)
+    // capa + indicadores + 6 gráficos + tabelas (chegada: 120 linhas, cortada em 5 slides; demais: 1 cada)
+    const tabelas = pacote.tabelas.reduce((s, t) => s + Math.min(MAX_SLIDES_POR_TABELA, pedacos(t.linhas).length), 0)
     expect(slides).toHaveLength(2 + 6 + tabelas)
     const pres = await zip.file('ppt/presentation.xml')!.async('string')
     expect(pres).toContain('cx="9144000" cy="5143500"') // 16:9
@@ -161,6 +161,9 @@ describe('PowerPoint', () => {
     expect(tudo).toContain('Zoë Ñuñez &lt;script&gt;')
     expect(tudo).toContain('Georgia')
     expect(tudo).toContain('F5F5DC')
+    expect(tudo).toContain('Mostrando 60 de 120 linhas. Lista completa no Excel ou no PDF.')
+    const grafico = await zip.file('ppt/charts/chart1.xml')!.async('string')
+    expect(grafico).toMatch(/<c:showVal val="1"\/>/)
     expect(tudo.match(PROIBIDAS)?.[0] ?? null).toBeNull()
   })
   it('período vazio: slides legíveis, sem gráfico nem NaN', async () => {

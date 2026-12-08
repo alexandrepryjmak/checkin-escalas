@@ -144,3 +144,9 @@ export function gerarHistoricoDemo(agora: Date): Historico {
   const pessoas: Pessoa[] = VOLUNTARIOS.map((v) => ({ id: v.id, nome: v.nome, email: v.email, perfil: 'voluntario', ativo: true, ministerioIds: [v.ministerio] }))
   return { pessoas, eventos: EVENTOS.map((e) => ({ ...e })), itens, registros, totais }
 }
+
+/** Histórico do estado inicial: só no modo demonstração. No app real, o módulo da demonstração é carregado junto
+ * (a porta de dados escolhe em tempo de execução), mas não gasta tempo gerando cerca de 450 itens à toa. */
+export function historicoInicial(modoDemo: boolean, agora: Date): Historico {
+  return modoDemo ? gerarHistoricoDemo(agora) : { pessoas: [], eventos: [], itens: [], registros: [], totais: [] }
+}

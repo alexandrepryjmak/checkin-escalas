@@ -17,7 +17,7 @@ import {
 } from '../shared/estrutura'
 import type { TotalMensal } from '../shared/indicadores'
 import type { Dados } from './dados'
-import { gerarHistoricoDemo } from './historicoDemo'
+import { historicoInicial } from './historicoDemo'
 import { MODO_DEMO, type PerfilId } from './demo'
 
 // Pessoas e igreja inventadas. O estado mora no módulo: sobrevive à navegação dentro da página
@@ -67,7 +67,7 @@ type EstadoGestao = {
 
 function estadoInicial(): EstadoGestao {
   // histórico inventado até ontem (painel e relatórios), relativo ao relógio da página
-  const historico = gerarHistoricoDemo(new Date())
+  const historico = historicoInicial(MODO_DEMO, new Date())
   const estado: EstadoGestao = {
     locais: [
       { id: 'local-templo', nome: 'Templo principal', endereco: 'Rua Exemplo, 100', lat: -26.2433, lng: -48.6384, raioM: 100 },

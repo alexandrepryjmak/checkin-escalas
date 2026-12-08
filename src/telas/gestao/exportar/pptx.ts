@@ -18,6 +18,9 @@ const CORES = CORES_GRAFICO.map((c) => c.replace('#', ''))
 /** Linhas de tabela por slide. */
 export const LINHAS_POR_SLIDE = 12
 
+/** No máximo 5 slides por tabela: listas longas (Chegada, Por pessoa) ficam completas no Excel e no PDF. */
+export const MAX_SLIDES_POR_TABELA = 5
+
 /** Quebra a tabela em pedaços de até 12 linhas. */
 export function pedacos<T>(linhas: T[], tamanho = LINHAS_POR_SLIDE): T[][] {
   if (linhas.length === 0) return [[]]
@@ -95,16 +98,16 @@ export async function montarPptx(p: Pacote): Promise<Blob> {
       showTitle: false,
     }
     if (g.tipo === 'linha') {
-      slide.addChart(pptx.ChartType.line, dados, { ...comuns, lineSize: 2, lineDataSymbol: 'circle', lineDataSymbolSize: 6 })
+      slide.addChart(pptx.ChartType.line, dados, { ...comuns, lineSize: 2, lineDataSymbol: 'circle', lineDataSymbolSize: 6, showValue: true, dataLabelPosition: 't' })
     } else {
       slide.addChart(pptx.ChartType.bar, dados, {
-        ...comuns, barDir: 'bar', barGrouping: 'stacked', barGapWidthPct: 60,
+        ...comuns, barDir: 'bar', barGrouping: 'stacked', barGapWidthPct: 60, showValue: true, dataLabelPosition: 'ctr',
       })
     }
   }
 
   // tabelas: até 12 linhas por slide
-  const slideDeTabela = (t: Tabela, linhas: Tabela['linhas'], parte: number, partes: number) => {
+  const slideDeTabela = (t: Tabela, linhas: Tabela['linhas'], parte: number, partes: number, nota?: string) => {
     const slide = pptx.addSlide({ masterName: 'CONTEUDO' })
     tituloDoSlide(slide, partes > 1 ? `${t.titulo} (${parte} de ${partes})` : t.titulo, 'Relatório')
     if (linhas.length === 0) {
@@ -115,10 +118,14 @@ export async function montarPptx(p: Pacote): Promise<Blob> {
     const cab = t.colunas.map((c) => ({ text: c, options: { bold: true, color: BEGE, fill: { color: GRAFITE }, fontFace: CORPO, fontSize: fonte } }))
     const corpo = linhas.map((l, k) => l.map((c) => ({ text: textoCelula(c), options: { color: TEXTO, fill: { color: k % 2 === 0 ? BRANCO : 'F1F1F1' }, fontFace: CORPO, fontSize: fonte } })))
     slide.addTable([cab, ...corpo], { x: 0.4, y: 1.25, w: 9.2, border: { type: 'solid', pt: 0.5, color: 'D6D6D6' }, autoPage: false, valign: 'middle' })
+    if (nota) slide.addText(nota, { x: 0.4, y: 4.85, w: 9.2, h: 0.3, fontFace: CORPO, fontSize: 10, color: SUAVE, italic: true })
   }
   for (const t of p.tabelas) {
     const partes = pedacos(t.linhas)
-    partes.forEach((linhas, k) => slideDeTabela(t, linhas, k + 1, partes.length))
+    const mostradas = partes.slice(0, MAX_SLIDES_POR_TABELA)
+    const cortou = partes.length > mostradas.length
+    const nota = cortou ? `Mostrando ${MAX_SLIDES_POR_TABELA * LINHAS_POR_SLIDE} de ${t.linhas.length} linhas. Lista completa no Excel ou no PDF.` : undefined
+    mostradas.forEach((linhas, k) => slideDeTabela(t, linhas, k + 1, mostradas.length, k === mostradas.length - 1 ? nota : undefined))
   }
   // a tabela equivalente de cada gráfico não entra: o gráfico nativo já carrega os dados (Editar dados)
 
