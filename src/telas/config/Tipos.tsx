@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { usarDados } from '../../cliente/dados'
-import { registrarAcao } from '../../cliente/log'
+import { registrarAcaoSemFalhar } from '../../cliente/log'
 import { chaveNome, type Classificacao, type TipoClassificacao } from '../../shared/estrutura'
 import { mensagemDeErro, usarCarga } from './usarCarga'
 
@@ -37,12 +37,15 @@ function ListaTipos({ igrejaId, tipo }: { igrejaId: string; tipo: TipoClassifica
   const repetido = (texto: string, ignorarId?: string) =>
     (lista.dados ?? []).some((x) => x.id !== ignorarId && chaveNome(x.nome) === chaveNome(texto))
 
-  async function executar(acao: () => Promise<void>) {
+  /** Grava e devolve a linha do Registro; falha no Registro depois de gravar vira aviso, não erro da ação. */
+  async function executar(acao: () => Promise<[string, string]>) {
     setOcupado(true)
     setErro(null)
     try {
-      await acao()
+      const [descricao, alvo] = await acao()
       lista.recarregar()
+      const aviso = await registrarAcaoSemFalhar(descricao, alvo)
+      if (aviso) setErro(aviso)
     } catch (x) {
       setErro(mensagemDeErro(x))
     } finally {
@@ -57,8 +60,8 @@ function ListaTipos({ igrejaId, tipo }: { igrejaId: string; tipo: TipoClassifica
     if (repetido(novo)) return setErro('Já existe um tipo com este nome.')
     void executar(async () => {
       await dados.criarTipo(igrejaId, tipo, novo)
-      await registrarAcao(`${t.singular} criado`, novo)
       setNome('')
+      return [`${t.singular} criado`, novo]
     })
   }
 
@@ -68,8 +71,8 @@ function ListaTipos({ igrejaId, tipo }: { igrejaId: string; tipo: TipoClassifica
     if (repetido(novo, x.id)) return setErro('Já existe um tipo com este nome.')
     void executar(async () => {
       await dados.renomearTipo(tipo, x.id, novo)
-      await registrarAcao(`${t.singular} renomeado`, `${x.nome} para ${novo}`)
       setEditando(null)
+      return [`${t.singular} renomeado`, `${x.nome} para ${novo}`]
     })
   }
 
@@ -77,7 +80,7 @@ function ListaTipos({ igrejaId, tipo }: { igrejaId: string; tipo: TipoClassifica
     setExcluindo(null)
     void executar(async () => {
       await dados.excluirTipo(tipo, x.id)
-      await registrarAcao(`${t.singular} excluído`, x.nome)
+      return [`${t.singular} excluído`, x.nome]
     })
   }
 

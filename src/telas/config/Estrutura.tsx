@@ -1,8 +1,8 @@
 import { useState, type CSSProperties, type FormEvent } from 'react'
 import { usarDados } from '../../cliente/dados'
-import { registrarAcao } from '../../cliente/log'
+import { registrarAcaoSemFalhar } from '../../cliente/log'
 import {
-  achatarArvore, descendentes, montarArvore, validarMovimento, validarNivel,
+  achatarArvore, caminhoDaUnidade, descendentes, montarArvore, validarMovimento, validarNivel,
   type Estrutura as DadosEstrutura, type Nivel, type Unidade,
 } from '../../shared/estrutura'
 import type { Ministerio, Pessoa } from '../../shared/gestao'
@@ -10,8 +10,8 @@ import { mensagemDeErro, usarCarga } from './usarCarga'
 
 type Carga = DadosEstrutura & { ministerios: Ministerio[]; pessoas: Pessoa[] }
 
-/** Recuo das opções de unidade nas listas de escolha (o select não aceita margem). */
-const recuo = (profundidade: number) => '   '.repeat(profundidade)
+/** Recuo por nível na lista de unidades e no organograma (padding-left, ver .recuado em estilo.css). */
+const recuado = (profundidade: number) => ({ '--profundidade': profundidade }) as CSSProperties
 
 /**
  * Estrutura ministerial: níveis livres, unidades em árvore, ministérios nas unidades e líderes de unidade.
@@ -40,7 +40,9 @@ export function Estrutura({ igrejaId }: { igrejaId: string }) {
     setErro(null)
     try {
       const [descricao, alvo] = await acao()
-      await registrarAcao(descricao, alvo)
+      // a gravação já deu certo: falha no Registro vira aviso, não erro da ação
+      const aviso = await registrarAcaoSemFalhar(descricao, alvo)
+      if (aviso) setErro(aviso)
       return true
     } catch (x) {
       setErro(mensagemDeErro(x))
@@ -94,7 +96,7 @@ function Organograma({ c }: { c: Carga }) {
             <li
               key={unidade.id}
               className="organograma-linha"
-              style={{ '--profundidade': profundidade } as CSSProperties}
+              style={recuado(profundidade)}
               data-testid="organograma-linha"
               data-profundidade={profundidade}
             >
@@ -118,6 +120,7 @@ function Niveis({ igrejaId, c, ocupado, executar, setErro }: PropsSecao) {
   const [nome, setNome] = useState('')
   const [ordem, setOrdem] = useState('')
   const [editando, setEditando] = useState<{ id: string; nome: string; ordem: string } | null>(null)
+  const [excluindo, setExcluindo] = useState<string | null>(null)
 
   function adicionar(e: FormEvent) {
     e.preventDefault()
@@ -174,9 +177,16 @@ function Niveis({ igrejaId, c, ocupado, executar, setErro }: PropsSecao) {
                 </span>
                 <div className="item-acoes">
                   <button type="button" className="botao" onClick={() => { setErro(null); setEditando({ id: n.id, nome: n.nome, ordem: String(n.ordem) }) }}>Editar nível {n.nome}</button>
-                  <button type="button" className="botao" disabled={ocupado} onClick={() => void executar(async () => { await dados.excluirNivel(n.id); return ['Nível excluído', n.nome] })}>
-                    Excluir nível {n.nome}
-                  </button>
+                  {excluindo === n.id ? (
+                    <>
+                      <button type="button" className="botao botao-perigo" disabled={ocupado} onClick={() => { setExcluindo(null); void executar(async () => { await dados.excluirNivel(n.id); return ['Nível excluído', n.nome] }) }}>
+                        Confirmar exclusão
+                      </button>
+                      <button type="button" className="botao" onClick={() => setExcluindo(null)}>Cancelar</button>
+                    </>
+                  ) : (
+                    <button type="button" className="botao" onClick={() => { setErro(null); setExcluindo(n.id) }}>Excluir nível {n.nome}</button>
+                  )}
                 </div>
               </>
             )}
@@ -212,6 +222,7 @@ function Unidades({ igrejaId, c, ocupado, executar, setErro }: PropsSecao) {
   const [nova, setNova] = useState<FormUnidade>({ nome: '', nivelId: '', paiId: '' })
   const [editando, setEditando] = useState<(FormUnidade & { id: string }) | null>(null)
   const [novoLider, setNovoLider] = useState<Record<string, string>>({})
+  const [excluindo, setExcluindo] = useState<string | null>(null)
 
   const linhas = achatarArvore(montarArvore(c.unidades))
   const niveis = [...c.niveis].sort((a, b) => a.ordem - b.ordem)
@@ -284,7 +295,7 @@ function Unidades({ igrejaId, c, ocupado, executar, setErro }: PropsSecao) {
           const lideres = c.liderancas.filter((l) => l.unidadeId === u.id)
           const candidatos = podemLiderar.filter((p) => !lideres.some((l) => l.vinculoId === p.id))
           return (
-            <li key={u.id} className="item" data-testid="unidade" data-unidade={u.nome}>
+            <li key={u.id} className="item recuado" style={recuado(profundidade)} data-testid="unidade" data-unidade={u.nome} data-profundidade={profundidade}>
               {editando?.id === u.id ? (
                 <>
                   <label className="campo item-texto">
@@ -301,7 +312,7 @@ function Unidades({ igrejaId, c, ocupado, executar, setErro }: PropsSecao) {
                     Unidade acima
                     <select value={editando.paiId} onChange={(e) => setEditando({ ...editando, paiId: e.target.value })}>
                       <option value="">Nenhuma (topo da estrutura)</option>
-                      {opcoesPai(u.id).map((l) => <option key={l.unidade.id} value={l.unidade.id}>{recuo(l.profundidade)}{l.unidade.nome}</option>)}
+                      {opcoesPai(u.id).map((l) => <option key={l.unidade.id} value={l.unidade.id}>{caminhoDaUnidade(c.unidades, l.unidade.id)}</option>)}
                     </select>
                   </label>
                   <div className="item-acoes">
@@ -312,16 +323,24 @@ function Unidades({ igrejaId, c, ocupado, executar, setErro }: PropsSecao) {
               ) : (
                 <>
                   <span className="item-texto">
-                    <strong>{recuo(profundidade)}{u.nome}</strong>
+                    <strong>{u.nome}</strong>
                     <span className="ajuda">
                       {nomeNivel(u.nivelId)}{u.paiId ? `, abaixo de ${nomeUnidade(u.paiId)}` : ', no topo da estrutura'}
                     </span>
                   </span>
                   <div className="item-acoes">
                     <button type="button" className="botao" onClick={() => { setErro(null); setEditando({ id: u.id, nome: u.nome, nivelId: u.nivelId, paiId: u.paiId ?? '' }) }}>Editar unidade {u.nome}</button>
-                    <button type="button" className="botao" disabled={ocupado} onClick={() => void executar(async () => { await dados.excluirUnidade(u.id); return ['Unidade excluída', u.nome] })}>
-                      Excluir unidade {u.nome}
-                    </button>
+                    {excluindo === u.id ? (
+                      <>
+                        <span className="ajuda">Os líderes desta unidade deixam de liderá-la.</span>
+                        <button type="button" className="botao botao-perigo" disabled={ocupado} onClick={() => { setExcluindo(null); void executar(async () => { await dados.excluirUnidade(u.id); return ['Unidade excluída', u.nome] }) }}>
+                          Confirmar exclusão
+                        </button>
+                        <button type="button" className="botao" onClick={() => setExcluindo(null)}>Cancelar</button>
+                      </>
+                    ) : (
+                      <button type="button" className="botao" onClick={() => { setErro(null); setExcluindo(u.id) }}>Excluir unidade {u.nome}</button>
+                    )}
                   </div>
                 </>
               )}
@@ -373,7 +392,7 @@ function Unidades({ igrejaId, c, ocupado, executar, setErro }: PropsSecao) {
             Unidade acima da nova
             <select value={nova.paiId} onChange={(e) => setNova({ ...nova, paiId: e.target.value })}>
               <option value="">Nenhuma (topo da estrutura)</option>
-              {opcoesPai(null).map((l) => <option key={l.unidade.id} value={l.unidade.id}>{recuo(l.profundidade)}{l.unidade.nome}</option>)}
+              {opcoesPai(null).map((l) => <option key={l.unidade.id} value={l.unidade.id}>{caminhoDaUnidade(c.unidades, l.unidade.id)}</option>)}
             </select>
           </label>
         </div>
@@ -410,7 +429,7 @@ function MinisteriosNaEstrutura({ c, ocupado, executar }: PropsSecao) {
               Unidade de {m.nome}
               <select value={m.unidadeId ?? ''} disabled={ocupado} onChange={(e) => ligar(m, e.target.value)}>
                 <option value="">Sem unidade</option>
-                {linhas.map((l) => <option key={l.unidade.id} value={l.unidade.id}>{recuo(l.profundidade)}{l.unidade.nome}</option>)}
+                {linhas.map((l) => <option key={l.unidade.id} value={l.unidade.id}>{caminhoDaUnidade(c.unidades, l.unidade.id)}</option>)}
               </select>
             </label>
           </li>

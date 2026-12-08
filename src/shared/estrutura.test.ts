@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   achatarArvore,
+  caminhoDaUnidade,
   descendentes,
   ministeriosAbaixo,
   ministeriosLiderados,
@@ -119,5 +120,16 @@ describe('validarNivel', () => {
     expect(validarNivel(niveis, null, { nome: ' campus ', ordem: 3 })).toEqual(['Já existe um nível com este nome.'])
     expect(validarNivel(niveis, null, { nome: 'Equipe', ordem: 2 })).toEqual(['Já existe um nível com esta ordem.'])
     expect(validarNivel(niveis, 'b', { nome: 'Área', ordem: 2 })).toEqual([])
+  })
+})
+
+describe('caminhoDaUnidade', () => {
+  it('da raiz até a unidade, separado por barra', () => {
+    expect(caminhoDaUnidade(UNIDADES, 'musica')).toBe('Campus Centro / Culto / Música')
+    expect(caminhoDaUnidade(UNIDADES, 'norte')).toBe('Campus Norte')
+    expect(caminhoDaUnidade(UNIDADES, 'sumiu')).toBe('')
+  })
+  it('termina com ciclo nos dados', () => {
+    expect(caminhoDaUnidade([u('a', 'b', 'A'), u('b', 'a', 'B')], 'a')).toBe('B / A')
   })
 })

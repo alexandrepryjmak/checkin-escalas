@@ -134,3 +134,20 @@ export function validarNivel(niveis: Nivel[], id: string | null, n: NovoNivel): 
   if (outros.some((x) => x.ordem === n.ordem)) return ['Já existe um nível com esta ordem.']
   return []
 }
+
+/**
+ * Caminho da unidade na árvore, da raiz até ela ("Campus Centro / Culto / Música"), para as listas de escolha,
+ * onde o recuo não aparece. Termina mesmo com ciclo nos dados.
+ */
+export function caminhoDaUnidade(unidades: Unidade[], id: string): string {
+  const nomes: string[] = []
+  const vistos = new Set<string>()
+  let atual = unidades.find((u) => u.id === id)
+  while (atual && !vistos.has(atual.id)) {
+    vistos.add(atual.id)
+    nomes.unshift(atual.nome)
+    const pai = atual.paiId
+    atual = pai === null ? undefined : unidades.find((u) => u.id === pai)
+  }
+  return nomes.join(' / ')
+}

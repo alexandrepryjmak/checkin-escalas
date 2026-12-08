@@ -88,6 +88,14 @@ function TelaEscalas({ igrejaId, admin, ministerioIdsDoLider }: { igrejaId: stri
     }, () => setEditandoEvento(null))
   }
 
+  function definirTipo(ev: Evento, tipoEventoId: string) {
+    const tipo = c!.tiposEvento.find((t) => t.id === tipoEventoId)
+    void executar(async () => {
+      await dados.definirTipoDoEvento(ev.id, tipo ? tipo.id : null)
+      return ['Tipo do evento alterado', `${ev.nome}, ${tipo ? tipo.nome : 'sem tipo'}`]
+    })
+  }
+
   function excluir(ev: Evento) {
     // quem decide é o banco: ele olha também os itens passados que esta tela nunca carregou
     setExcluindoEvento(null)
@@ -146,6 +154,17 @@ function TelaEscalas({ igrejaId, admin, ministerioIdsDoLider }: { igrejaId: stri
                 ) : (
                   <>
                     <strong className="item-texto">{ev.nome}</strong>
+                    {c.tiposEvento.length > 0 && (
+                      <label className="campo">
+                        Tipo de {ev.nome}
+                        <select value={ev.tipoEventoId ?? ''} disabled={ocupado} onChange={(e) => definirTipo(ev, e.target.value)}>
+                          <option value="">Sem tipo</option>
+                          {c.tiposEvento.map((t) => (
+                            <option key={t.id} value={t.id}>{t.nome}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                     <div className="item-acoes">
                       <button type="button" className="botao" onClick={() => { setErro(null); setEditandoEvento({ id: ev.id, nome: ev.nome }) }}>Renomear evento {ev.nome}</button>
                       {excluindoEvento === ev.id ? (

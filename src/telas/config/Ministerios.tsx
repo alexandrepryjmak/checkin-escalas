@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { usarDados } from '../../cliente/dados'
-import { registrarAcao } from '../../cliente/log'
+import { registrarAcao, registrarAcaoSemFalhar } from '../../cliente/log'
 import { chaveMinisterio } from '../../shared/pessoas'
 import type { Ministerio } from '../../shared/gestao'
 import { chaveNome, type Funcao } from '../../shared/estrutura'
@@ -109,17 +109,21 @@ function FuncoesDoMinisterio({ igrejaId, ministerio, funcoes, aoMudar }: { igrej
   const dados = usarDados()
   const [nome, setNome] = useState('')
   const [editando, setEditando] = useState<{ id: string; nome: string } | null>(null)
+  const [excluindo, setExcluindo] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
 
   const repetida = (texto: string, ignorarId?: string) => funcoes.some((f) => f.id !== ignorarId && chaveNome(f.nome) === chaveNome(texto))
 
-  async function executar(acao: () => Promise<void>) {
+  /** Grava e devolve a linha do Registro; falha no Registro depois de gravar vira aviso, não erro da ação. */
+  async function executar(acao: () => Promise<[string, string]>) {
     setOcupado(true)
     setErro(null)
     try {
-      await acao()
+      const [descricao, alvo] = await acao()
       aoMudar()
+      const aviso = await registrarAcaoSemFalhar(descricao, alvo)
+      if (aviso) setErro(aviso)
     } catch (x) {
       setErro(mensagemDeErro(x))
     } finally {
@@ -134,8 +138,8 @@ function FuncoesDoMinisterio({ igrejaId, ministerio, funcoes, aoMudar }: { igrej
     if (repetida(nova)) return setErro('Este ministério já tem uma função com este nome.')
     void executar(async () => {
       await dados.criarFuncao(igrejaId, ministerio.id, nova)
-      await registrarAcao('Função criada', `${nova}, ${ministerio.nome}`)
       setNome('')
+      return ['Função criada', `${nova}, ${ministerio.nome}`]
     })
   }
 
@@ -145,15 +149,16 @@ function FuncoesDoMinisterio({ igrejaId, ministerio, funcoes, aoMudar }: { igrej
     if (repetida(novo, f.id)) return setErro('Este ministério já tem uma função com este nome.')
     void executar(async () => {
       await dados.renomearFuncao(f.id, novo)
-      await registrarAcao('Função renomeada', `${f.nome} para ${novo}, ${ministerio.nome}`)
       setEditando(null)
+      return ['Função renomeada', `${f.nome} para ${novo}, ${ministerio.nome}`]
     })
   }
 
   function excluir(f: Funcao) {
+    setExcluindo(null)
     void executar(async () => {
       await dados.excluirFuncao(f.id)
-      await registrarAcao('Função excluída', `${f.nome}, ${ministerio.nome}`)
+      return ['Função excluída', `${f.nome}, ${ministerio.nome}`]
     })
   }
 
@@ -180,7 +185,14 @@ function FuncoesDoMinisterio({ igrejaId, ministerio, funcoes, aoMudar }: { igrej
                   <span className="item-texto">{f.nome}</span>
                   <div className="item-acoes">
                     <button type="button" className="botao" onClick={() => { setErro(null); setEditando({ id: f.id, nome: f.nome }) }}>Renomear função {f.nome}</button>
-                    <button type="button" className="botao" disabled={ocupado} onClick={() => excluir(f)}>Excluir função {f.nome}</button>
+                    {excluindo === f.id ? (
+                      <>
+                        <button type="button" className="botao botao-perigo" disabled={ocupado} onClick={() => excluir(f)}>Confirmar exclusão</button>
+                        <button type="button" className="botao" onClick={() => setExcluindo(null)}>Cancelar</button>
+                      </>
+                    ) : (
+                      <button type="button" className="botao" onClick={() => { setErro(null); setExcluindo(f.id) }}>Excluir função {f.nome}</button>
+                    )}
                   </div>
                 </>
               )}

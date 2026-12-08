@@ -55,7 +55,18 @@ test('admin cria nível, unidade, função e tipos, escala uma pessoa com funç�
 
   // unidade com ministério abaixo não é excluída
   await unidade(page, 'Música').getByRole('button', { name: 'Excluir unidade Música' }).click()
+  // pede confirmação antes de tentar
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await unidade(page, 'Música').getByRole('button', { name: 'Confirmar exclusão' }).click()
   await expect(page.getByRole('alert')).toContainText('tem unidades ou ministérios abaixo dela')
+  // a lista de unidades mostra o recuo da árvore
+  await expect(unidade(page, 'Música')).toHaveAttribute('data-profundidade', '2')
+  await expect(unidade(page, 'Banda jovem')).toHaveAttribute('data-profundidade', '3')
+
+  // excluir nível pede confirmação; Cancelar não apaga
+  await page.getByRole('button', { name: 'Excluir nível Equipe' }).click()
+  await page.getByRole('region', { name: 'Níveis' }).getByRole('button', { name: 'Cancelar' }).click()
+  await expect(page.getByRole('button', { name: 'Editar nível Equipe' })).toBeVisible()
 
   // ---- função no ministério ----
   await config(page).getByRole('link', { name: 'Ministérios', exact: true }).click()
@@ -128,4 +139,50 @@ test('voluntário com perfil errado não entra como líder de unidade', async ({
   // só líderes e administradores ativos aparecem na escolha
   const opcoes = unidade(page, 'Acolhimento').getByLabel('Novo líder de Acolhimento').locator('option')
   await expect(opcoes).toHaveText(['Escolha uma pessoa', 'Ana Souza', 'Bruno Lima'])
+})
+
+test('o administrador põe tipo num evento que já existe, na lista de eventos de Escalas', async ({ page }) => {
+  await page.goto('/?demo=1')
+  await menu(page).getByRole('link', { name: 'Escalas', exact: true }).click()
+  const form = page.getByRole('form', { name: 'Nova escala' })
+  const lista = (nome: string) => form.getByRole('combobox', { name: nome, exact: true })
+  await lista('Evento').selectOption({ label: 'Novo evento' })
+  await form.getByRole('textbox', { name: 'Nome do novo evento' }).fill('Culto da versão 1')
+  await lista('Local').selectOption({ label: 'Templo principal' })
+  await form.getByRole('textbox', { name: 'Data', exact: true }).fill(daquiA10Dias())
+  await form.getByRole('textbox', { name: 'Início', exact: true }).fill('19:00')
+  await form.getByRole('textbox', { name: 'Fim', exact: true }).fill('21:00')
+  await form.getByRole('checkbox', { name: 'Diego Rocha', exact: true }).check()
+  await form.getByRole('button', { name: 'Criar escala' }).click()
+  await expect(page.getByRole('status')).toContainText('Escala criada')
+
+  const tipo = page.getByRole('combobox', { name: 'Tipo de Culto da versão 1', exact: true })
+  await expect(tipo).toHaveValue('')
+  await tipo.selectOption({ label: 'Culto de domingo' })
+  await expect(page.getByRole('combobox', { name: 'Tipo de Culto da versão 1', exact: true }).locator('option:checked')).toHaveText('Culto de domingo')
+  await abrirConfig(page, 'Registro')
+  await expect(page.getByRole('row').filter({ hasText: 'Tipo do evento alterado' })).toContainText('Culto da versão 1, Culto de domingo')
+
+  // o líder não vê a escolha
+  await page.getByLabel('Perfil de demonstração').selectOption('lider')
+  await menu(page).getByRole('link', { name: 'Escalas', exact: true }).click()
+  await expect(page.getByRole('combobox', { name: 'Tipo de Culto da versão 1' })).toHaveCount(0)
+})
+
+test('rebaixar quem lidera uma unidade tira a pessoa do organograma', async ({ page }) => {
+  await page.goto('/?demo=1')
+  await abrirConfig(page, 'Estrutura')
+  const linhaMusica = () => page.getByRole('region', { name: 'Organograma' }).getByTestId('organograma-linha').filter({ hasText: 'Música' })
+  await expect(linhaMusica()).toContainText('Líderes: Bruno Lima')
+
+  await config(page).getByRole('link', { name: 'Pessoas', exact: true }).click()
+  await page.getByRole('row').filter({ hasText: 'Bruno Lima' }).getByRole('button', { name: 'Editar' }).click()
+  const edicao = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Editar pessoa' }) })
+  await edicao.getByRole('combobox').first().selectOption('voluntario')
+  await page.getByRole('button', { name: 'Salvar pessoa' }).click()
+  await expect(page.getByRole('row').filter({ hasText: 'Bruno Lima' })).toContainText('Voluntário')
+
+  await config(page).getByRole('link', { name: 'Estrutura', exact: true }).click()
+  await expect(linhaMusica()).toContainText('Sem líder')
+  await expect(linhaMusica()).not.toContainText('Bruno Lima')
 })

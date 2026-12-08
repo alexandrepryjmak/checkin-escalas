@@ -177,8 +177,10 @@ details summary { min-height: var(--altura-toque); display: flex; align-items: c
   display: flex; flex-direction: column; gap: 2px; padding: 10px 14px;
   background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-left: 3px solid var(--ink-muted);
   border-radius: 0 var(--raio-campo) var(--raio-campo) 0;
-  margin-left: calc(var(--profundidade, 0) * 24px);
+  padding-left: calc(14px + var(--profundidade, 0) * 24px);
 }
+/* lista de unidades: recuo por nível da árvore */
+.item.recuado { padding-left: calc(16px + var(--profundidade, 0) * 24px); }
 .organograma-linha .sobretitulo { color: var(--cor-texto-suave); }
 .organograma-linha .ajuda { margin: 0; }
 
