@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => {
             '**/exceljs*', '**/Configuracoes-*', '**/Escalas-*',
             // painel, relatórios e exportações (PDF, PowerPoint e as dependências opcionais do jspdf)
             '**/jspdf*', '**/pptxgen*', '**/html2canvas*', '**/purify*', '**/index.es-*', '**/PainelIndicadores-*', '**/Relatorios-*',
-            '**/pacote-*', '**/excel-*', '**/pdf-*', '**/pptx-*',
+            '**/pacote-*', '**/usarAnalise-*', '**/excel-*', '**/pdf-*', '**/pptx-*',
           ],
         },
         manifest: {
