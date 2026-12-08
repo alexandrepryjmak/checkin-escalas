@@ -196,7 +196,14 @@ test('consulta vê toda a igreja e quem está a caminho, mas nunca a distância,
   expect(page.url()).not.toMatch(/-26\.|lat|lng/)
 })
 
-test('participação: período, ministério e pessoa filtram a tabela e o detalhe; líder só vê o próprio ministério', async ({ page }) => {
+/** Relatórios só do dia do culto: o histórico inventado da demonstração fica fora do período. */
+async function soODiaDoCulto(page: Page) {
+  await page.getByLabel('De', { exact: true }).fill('2027-01-10')
+  await page.getByLabel('Até', { exact: true }).fill('2027-01-10')
+}
+const relatorio = (page: Page, nome: string) => page.getByRole('group', { name: 'Relatório' }).getByRole('button', { name: nome, exact: true }).click()
+
+test('relatórios: período, ministério e pessoa filtram; percentual por pessoa; líder só vê o próprio ministério', async ({ page }) => {
   await prepararCulto(page)
   await page.clock.fastForward('01:45:00')
   await checkin(page, 'Diego Rocha', TEMPLO)
@@ -207,93 +214,95 @@ test('participação: período, ministério e pessoa filtram a tabela e o detalh
   // 19h05: a janela fechou
   await page.clock.fastForward('00:45:00')
 
-  await irPara(page, 'Participação')
-  await expect(page.getByRole('heading', { name: 'Participação nas escalas', exact: true })).toBeVisible()
-  // o padrão são os últimos 30 dias, que incluem o culto
-  await expect(page.getByLabel('De', { exact: true })).toHaveValue('2026-12-11')
+  await irPara(page, 'Relatórios')
+  await expect(page.getByRole('heading', { name: 'Relatórios', exact: true })).toBeVisible()
+  // o padrão são os últimos 12 meses (este e os 11 anteriores)
+  await expect(page.getByLabel('De', { exact: true })).toHaveValue('2026-02-01')
   await expect(page.getByLabel('Até', { exact: true })).toHaveValue('2027-01-10')
+  await soODiaDoCulto(page)
 
-  const resumo = page.getByRole('table', { name: 'Participação por pessoa' })
-  await expect(resumo.getByRole('columnheader')).toHaveText(['Pessoa', 'Escalas', 'Chegadas', 'Depois do início', 'Sem confirmação'])
-  await expect(resumo.getByRole('row')).toHaveCount(5) // cabeçalho e quatro pessoas
-  await expect(resumo.getByRole('row').filter({ hasText: 'Diego Rocha' }).getByRole('cell')).toHaveText(['Diego Rocha', '1', '1', '0', '0'])
-  await expect(resumo.getByRole('row').filter({ hasText: 'Gabriela Alves' }).getByRole('cell')).toHaveText(['Gabriela Alves', '1', '0', '1', '0'])
-  // Bruno estava a caminho quando a janela fechou: sem confirmação
-  await expect(resumo.getByRole('row').filter({ hasText: 'Bruno Lima' }).getByRole('cell')).toHaveText(['Bruno Lima', '1', '0', '0', '1'])
-  await expect(resumo.getByRole('row').filter({ hasText: 'Elisa Martins' }).getByRole('cell')).toHaveText(['Elisa Martins', '1', '0', '0', '1'])
-  await expect(resumo).not.toContainText('%')
+  // chegada: no horário, depois do início, longe do local (com a distância aproximada) e sem confirmação
+  const chegada = page.getByRole('table', { name: 'Chegada' })
+  await expect(chegada.getByRole('row')).toHaveCount(5)
+  await expect(chegada.getByRole('row').filter({ hasText: 'Diego Rocha' })).toContainText('No horário')
+  await expect(chegada.getByRole('row').filter({ hasText: 'Gabriela Alves' })).toContainText('Depois do início')
+  await expect(chegada.getByRole('row').filter({ hasText: 'Bruno Lima' })).toContainText('Longe do local')
+  await expect(chegada.getByRole('row').filter({ hasText: 'Bruno Lima' })).toContainText('A cerca de 2 km do local')
+  await expect(chegada.getByRole('row').filter({ hasText: 'Elisa Martins' })).toContainText('Sem confirmação')
 
-  const detalhe = page.getByRole('table', { name: 'Detalhe das escalas' })
-  await expect(detalhe.getByRole('row')).toHaveCount(5)
-  await expect(detalhe.getByRole('row').filter({ hasText: 'Elisa Martins' })).toContainText('Sem confirmação')
-  await expect(detalhe.getByRole('row').filter({ hasText: 'Bruno Lima' })).toContainText('Sem confirmação')
-  await expect(detalhe.getByRole('row').filter({ hasText: 'Gabriela Alves' })).toContainText('Chegou depois do início')
+  await relatorio(page, 'Por pessoa')
+  const pessoas = page.getByRole('table', { name: 'Por pessoa' })
+  await expect(pessoas.getByRole('columnheader')).toHaveText(['Pessoa', 'Escalas', 'No horário', 'Depois do início', 'Longe do local', 'Sem confirmação', 'A acontecer'])
+  await expect(pessoas.getByRole('row')).toHaveCount(5)
+  await expect(pessoas.getByRole('row').filter({ hasText: 'Diego Rocha' }).getByRole('cell')).toHaveText(['Diego Rocha', '1', '1 (100%)', '0 (0%)', '0 (0%)', '0 (0%)', '0'])
+  await expect(pessoas.getByRole('row').filter({ hasText: 'Bruno Lima' }).getByRole('cell')).toHaveText(['Bruno Lima', '1', '0 (0%)', '0 (0%)', '1 (100%)', '0 (0%)', '0'])
 
-  // ministério
+  // ministério e pessoa
   await page.getByRole('combobox', { name: 'Ministério', exact: true }).selectOption({ label: 'Recepção' })
-  await expect(resumo.getByRole('row')).toHaveCount(2)
-  await expect(resumo).toContainText('Elisa Martins')
-  await expect(detalhe.getByRole('row')).toHaveCount(2)
+  await expect(pessoas.getByRole('row')).toHaveCount(2)
+  await expect(pessoas).toContainText('Elisa Martins')
   await page.getByRole('combobox', { name: 'Ministério', exact: true }).selectOption({ label: 'Todos os ministérios' })
-
-  // pessoa
   await page.getByRole('combobox', { name: 'Pessoa', exact: true }).selectOption({ label: 'Diego Rocha' })
-  await expect(resumo.getByRole('row')).toHaveCount(2)
-  await expect(detalhe.getByRole('row')).toHaveCount(2)
+  await expect(pessoas.getByRole('row')).toHaveCount(2)
   await page.getByRole('combobox', { name: 'Pessoa', exact: true }).selectOption({ label: 'Todas as pessoas' })
 
+  // unidade: Culto inclui Música (Louvor) e Técnica, não Acolhimento (Recepção)
+  await page.getByRole('combobox', { name: 'Unidade', exact: true }).selectOption({ label: 'Campus Centro / Culto' })
+  await expect(pessoas.getByRole('row')).toHaveCount(4)
+  await expect(pessoas).not.toContainText('Elisa Martins')
+  await page.getByRole('button', { name: 'Limpar filtros' }).click()
+
   // período que não alcança o culto
-  await page.getByLabel('Até', { exact: true }).fill('2027-01-09')
+  await page.getByLabel('De', { exact: true }).fill('2027-01-11')
+  await page.getByLabel('Até', { exact: true }).fill('2027-01-11')
   await expect(page.getByText('Nenhuma escala neste período.')).toBeVisible()
 
   // período maior que 366 dias
   await page.getByLabel('De', { exact: true }).fill('2025-01-01')
   await expect(page.getByRole('alert')).toContainText('no máximo 366 dias')
-  await expect(resumo).toHaveCount(0)
-  await page.getByLabel('De', { exact: true }).fill('2026-12-11')
-  await page.getByLabel('Até', { exact: true }).fill('2027-01-10')
-  await expect(resumo).toBeVisible()
+  await expect(pessoas).toHaveCount(0)
 
-  // líder: só o Louvor
+  // líder: só o Louvor, nos filtros e nas tabelas
   await perfil(page, 'lider')
-  await irPara(page, 'Participação')
+  await irPara(page, 'Relatórios')
+  await soODiaDoCulto(page)
   await expect(page.getByRole('combobox', { name: 'Ministério', exact: true }).locator('option')).toHaveText(['Todos os ministérios', 'Louvor'])
-  await expect(page.getByRole('table', { name: 'Participação por pessoa' }).getByRole('row')).toHaveCount(4)
+  await relatorio(page, 'Por pessoa')
+  await expect(page.getByRole('table', { name: 'Por pessoa' }).getByRole('row')).toHaveCount(4)
   await expect(page.getByText('Elisa Martins')).toHaveCount(0)
 })
 
-test('Exportar em Excel baixa um .xlsx com Resumo e Detalhe, sem coordenadas, distância nem e-mails', async ({ page }) => {
+test('relatórios em Excel: uma aba por relatório escolhido, sem coordenadas nem e-mails', async ({ page }) => {
   await prepararCulto(page)
   await page.clock.fastForward('01:50:00')
   await checkin(page, 'Bruno Lima', LONGE)
   await checkin(page, 'Diego Rocha', TEMPLO)
   await page.clock.fastForward('01:15:00')
 
-  await irPara(page, 'Participação')
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar em Excel' }).click()])
-  expect(download.suggestedFilename()).toBe('participacao-2026-12-11-a-2027-01-10.xlsx')
-  const caminho = await download.path()
+  await irPara(page, 'Relatórios')
+  await soODiaDoCulto(page)
+  await expect(page.getByRole('table', { name: 'Chegada' })).toBeVisible()
+  const grupo = page.getByRole('group', { name: 'Relatórios nos arquivos' })
+  for (const nome of ['Volume', 'Por tipo de evento', 'Por tipo de escala', 'Por ministério', 'Por função', 'Por local']) await grupo.getByRole('checkbox', { name: nome, exact: true }).uncheck()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Baixar Excel' }).click()])
+  expect(download.suggestedFilename()).toBe('painel-transforme-2027-01-10-a-2027-01-10.xlsx')
 
   const wb = new ExcelJS.Workbook()
-  await wb.xlsx.readFile(caminho)
-  expect(wb.worksheets.map((w) => w.name)).toEqual(['Resumo', 'Detalhe'])
-  const resumo = wb.getWorksheet('Resumo')!
-  expect((resumo.getRow(1).values as unknown[]).slice(1)).toEqual(['Pessoa', 'Escalas', 'Chegadas', 'Depois do início', 'Sem confirmação'])
-  expect(resumo.rowCount).toBe(5)
-  const detalhe = wb.getWorksheet('Detalhe')!
-  const cabecalho = (detalhe.getRow(1).values as unknown[]).slice(1) as string[]
-  expect(cabecalho).toEqual(['Data', 'Início', 'Fim', 'Evento', 'Local', 'Ministério', 'Pessoa', 'Chegada', 'Saída'])
-  expect(detalhe.rowCount).toBe(5)
-
+  await wb.xlsx.readFile(await download.path())
+  expect(wb.worksheets.map((w) => w.name)).toEqual(['Indicadores', 'Chegada', 'Por pessoa'])
+  const pessoa = wb.getWorksheet('Por pessoa')!
+  expect(pessoa.rowCount).toBe(5)
   const tudo: string[] = []
-  for (const w of wb.worksheets) w.eachRow((r) => (r.values as unknown[]).forEach((v) => v !== undefined && tudo.push(String(v))))
+  for (const w of wb.worksheets) w.eachRow((r) => (r.values as unknown[]).forEach((v) => v !== undefined && v !== null && tudo.push(String(v))))
   const texto = tudo.join('\n').toLowerCase()
   expect(texto).toContain('bruno lima')
-  expect(texto).not.toMatch(/lat|lng|latitude|longitude|e-mail|email|@|-26\.|-48\.|dist|cerca| km| m do local|2000/)
-  expect(texto).not.toMatch(/check-?in|check-?out|atrasad|falta|fora do local|sem resposta|%/)
+  // a distância aproximada aparece porque a regra deixa o administrador ver; coordenadas e e-mails nunca
+  expect(texto).toContain('a cerca de 2 km do local')
+  expect(texto).not.toMatch(/latitude|longitude|e-mail|email|@|-26\.|-48\./)
+  expect(texto).not.toMatch(/check-?in|check-?out|atrasad|falta|fora do local|sem resposta/)
 })
 
-test('líder escalado como voluntário em outro ministério não o vê em Quem já chegou nem em Participação, mas vê em Minhas escalas', async ({ page }) => {
+test('líder escalado como voluntário em outro ministério não o vê em Quem já chegou nem em Relatórios, mas vê em Minhas escalas', async ({ page }) => {
   await prepararCulto(page)
   // Bruno (líder do Louvor) também serve na Recepção, escalado pelo administrador
   await irPara(page, 'Configurações')
@@ -312,10 +321,13 @@ test('líder escalado como voluntário em outro ministério não o vê em Quem j
   await expect(page.getByTestId('pessoa-linha')).toHaveCount(3)
   await expect(contadores(page)).toContainText('Aguardando 3')
 
-  await irPara(page, 'Participação')
+  // 18h05: as escalas começaram e entram no relatório de chegada
+  await page.clock.fastForward('02:05:00')
+  await irPara(page, 'Relatórios')
+  await soODiaDoCulto(page)
   await expect(page.getByRole('combobox', { name: 'Ministério', exact: true }).locator('option')).toHaveText(['Todos os ministérios', 'Louvor'])
-  await expect(page.getByRole('table', { name: 'Detalhe das escalas' }).getByRole('row')).toHaveCount(4)
-  await expect(page.getByRole('table', { name: 'Detalhe das escalas' })).not.toContainText('Recepção')
+  await expect(page.getByRole('table', { name: 'Chegada' }).getByRole('row')).toHaveCount(4)
+  await expect(page.getByRole('table', { name: 'Chegada' })).not.toContainText('Recepção')
 
   await irPara(page, 'Minhas escalas')
   await expect(page.getByTestId('minha-escala')).toHaveCount(2)

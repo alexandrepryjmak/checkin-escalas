@@ -9,9 +9,9 @@ const menu = (page: Page) => page.getByRole('navigation', { name: 'Menu principa
 
 const casos: [string, string[]][] = [
   ['voluntario', ['Início', 'Histórico', 'Perfil']],
-  ['lider', ['Quem já chegou', 'Escalas', 'Participação', 'Minhas escalas']],
-  ['consulta', ['Quem já chegou', 'Participação', 'Minhas escalas']],
-  ['admin', ['Quem já chegou', 'Escalas', 'Participação', 'Configurações', 'Minhas escalas']],
+  ['lider', ['Quem já chegou', 'Painel', 'Escalas', 'Relatórios', 'Minhas escalas']],
+  ['consulta', ['Quem já chegou', 'Painel', 'Relatórios', 'Minhas escalas']],
+  ['admin', ['Quem já chegou', 'Painel', 'Escalas', 'Relatórios', 'Configurações', 'Minhas escalas']],
   ['dono', ['Igrejas', 'Números']],
 ]
 
