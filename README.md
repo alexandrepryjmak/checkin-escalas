@@ -84,6 +84,17 @@ Regras do servidor: o termo de consentimento vigente é exigido só para avisar 
 
 O celular avisa o voluntário antes do início da escala ("Sua escala começa em N minutos", com a antecedência da igreja; "Sua escala está começando" quando o aviso sai atrasado) e na hora do fim ("Sua escala terminou"). Tudo cabe nos planos gratuitos.
 
+Desde a versão 2 (migração `0014_avisos_v2.sql`) os avisos são seis:
+
+- Escalado: "Você foi escalado" (ou "Sua escala mudou" quando horário ou local mudam) assim que o item é criado, se o início ainda está longe. Vários itens novos da mesma pessoa de uma vez viram um aviso só ("Você foi escalado em N datas", com a data mais próxima). Item que já começou ou começa em minutos não recebe, porque o aviso de chegada cobre.
+- Véspera: "Sua escala é amanhã", no dia anterior a partir da hora da igreja (18 h por padrão, campo "Hora do lembrete da véspera" em Regras de chegada), no fuso da igreja. Não sai para item criado ou alterado menos de 12 horas antes dessa hora.
+- Chegada: como antes, valendo também para quem tocou fora do local.
+- Reforço: "Sua escala já começou", do início ao fechamento, para quem ainda não confirmou, 5 minutos ou mais depois do aviso de chegada.
+- Saída: como antes.
+- Resumo do líder: no início (até 30 minutos depois), uma vez por evento, ministério e horário, para os líderes do ministério e os administradores da igreja: "<evento>, <ministério>: N de M confirmaram a chegada", com até 5 nomes de quem ainda não confirmou.
+
+Mudar início, fim ou local de um item futuro zera as marcas de aviso (gatilho `itens_escala_zerar_avisos`). A notificação fica na tela até a pessoa tocar, vibra e tem uma tag por item e tipo. O serviço de push guarda o aviso por 15 minutos (chegada, reforço, saída, resumo) ou 12 horas (escalado, véspera). O cartão de avisos (Início, Minhas escalas e Quem já chegou) mostra se os avisos estão ativos, desligados ou bloqueados, e o botão "Enviar aviso de teste" chama a função `aviso-teste` (`netlify/functions/aviso-teste.ts`, lógica em `src/servidor/avisoTeste.ts`), que confere o token como a função `checkin` e manda o teste só aos aparelhos de quem pediu.
+
 ### Como funciona
 
 1. O relógio mora no banco. O `pg_cron` roda `checkin.tique_avisos()` a cada minuto (migração `0007_avisos.sql`). Essa função vira as situações vencidas (entrada sem confirmação fica `sem_resposta` quando a janela fecha e saída sem confirmação fica `nao_confirmada` uma hora depois do fim) e consulta `checkin.avisos_a_enviar()`.

@@ -239,3 +239,18 @@ test('a tela de locais cabe na largura do celular e na do computador', async ({ 
     expect(sobra).toBeLessThanOrEqual(0)
   }
 })
+
+test('regras: hora do lembrete da véspera começa em 18, salva 20 e recusa 24', async ({ page }) => {
+  await abrirConfig(page, 'Regras de chegada')
+  const campo = page.getByLabel('Hora do lembrete da véspera (0 a 23)')
+  await expect(campo).toHaveValue('18')
+  await campo.fill('24')
+  await expect(page.getByRole('alert')).toContainText('A hora do lembrete da véspera deve ser um número inteiro de 0 a 23.')
+  await expect(page.getByRole('button', { name: 'Salvar regras' })).toBeDisabled()
+  await campo.fill('20')
+  await page.getByRole('button', { name: 'Salvar regras' }).click()
+  await expect(page.getByRole('status')).toContainText('Regras salvas')
+  await irPara(page, 'Guarda de dados')
+  await irPara(page, 'Regras de chegada')
+  await expect(page.getByLabel('Hora do lembrete da véspera (0 a 23)')).toHaveValue('20')
+})
