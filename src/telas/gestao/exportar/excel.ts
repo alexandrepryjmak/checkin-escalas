@@ -13,14 +13,21 @@ export function nomeDeAba(titulo: string, usados: Set<string>): string {
   return nome
 }
 
+/** Quais colunas têm contagem com percentual (calculado uma vez por tabela). */
+function colunasComPct(t: Tabela): boolean[] {
+  const tem = t.colunas.map(() => false)
+  for (const l of t.linhas) l.forEach((c, k) => { if (ehContagem(c)) tem[k] = true })
+  return tem
+}
+
 /** Colunas de contagem com percentual viram duas: o número e o percentual (fração com formato 0%). */
-function expandirColunas(t: Tabela): { cabecalho: string[]; percentual: boolean[] } {
+function expandirColunas(t: Tabela, temPct: boolean[]): { cabecalho: string[]; percentual: boolean[] } {
   const cabecalho: string[] = []
   const percentual: boolean[] = []
   t.colunas.forEach((c, k) => {
     cabecalho.push(c)
     percentual.push(false)
-    if (t.linhas.some((l) => ehContagem(l[k]))) {
+    if (temPct[k]) {
       cabecalho.push(`${c} (%)`)
       percentual.push(true)
     }
@@ -28,16 +35,15 @@ function expandirColunas(t: Tabela): { cabecalho: string[]; percentual: boolean[
   return { cabecalho, percentual }
 }
 
-function expandirLinha(t: Tabela, linha: Celula[]): (string | number | null)[] {
+function expandirLinha(linha: Celula[], temPct: boolean[]): (string | number | null)[] {
   const saida: (string | number | null)[] = []
   linha.forEach((c, k) => {
-    const temPct = t.linhas.some((l) => ehContagem(l[k]))
     if (ehContagem(c)) {
       saida.push(c.n)
       saida.push(c.p === null ? 'sem dados' : c.p / 100)
     } else {
       saida.push(c)
-      if (temPct) saida.push(null)
+      if (temPct[k]) saida.push(null)
     }
   })
   return saida
@@ -76,10 +82,13 @@ export async function montarXlsx(p: Pacote): Promise<Blob> {
 
   for (const t of p.tabelas) {
     const aba = wb.addWorksheet(nomeDeAba(t.titulo, usados), { views: [{ state: 'frozen', ySplit: 1 }] })
-    const { cabecalho: colunas, percentual } = expandirColunas(t)
+    // linear no número de linhas: o vetor de percentuais e as linhas expandidas são calculados uma vez
+    const temPct = colunasComPct(t)
+    const { cabecalho: colunas, percentual } = expandirColunas(t, temPct)
+    const expandidas = t.linhas.map((l) => expandirLinha(l, temPct))
     cabecalho(aba.addRow(colunas))
-    for (const l of t.linhas) {
-      const r = aba.addRow(expandirLinha(t, l))
+    for (const l of expandidas) {
+      const r = aba.addRow(l)
       percentual.forEach((pct, k) => {
         if (pct) r.getCell(k + 1).numFmt = '0%'
       })
@@ -88,10 +97,9 @@ export async function montarXlsx(p: Pacote): Promise<Blob> {
       aba.addRow([])
       aba.addRow([t.nota]).font = { italic: true }
     }
-    aba.columns = colunas.map((c, k) => {
-      const maior = Math.max(c.length, ...t.linhas.map((l) => String(expandirLinha(t, l)[k] ?? '').length))
-      return { width: Math.min(48, Math.max(10, maior + 2)) }
-    })
+    const larguras = colunas.map((c) => c.length)
+    for (const l of expandidas) l.forEach((v, k) => { larguras[k] = Math.max(larguras[k], String(v ?? '').length) })
+    aba.columns = larguras.map((maior) => ({ width: Math.min(48, Math.max(10, maior + 2)) }))
   }
 
   const bytes = await wb.xlsx.writeBuffer()

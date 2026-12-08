@@ -172,3 +172,16 @@ describe('PowerPoint', () => {
     expect(Object.keys(zip.files).filter((n) => /^ppt\/charts\/chart\d+\.xml$/.test(n))).toHaveLength(0)
   })
 })
+
+describe('Excel com volume', () => {
+  it('5.000 linhas de Chegada saem em tempo razoável (custo linear)', async () => {
+    const muitos: ItemRelatorio[] = []
+    for (let k = 0; k < 5000; k++) muitos.push(item(k % 3 ? 'presente' : 'fora_do_local', 1 + (k % 300), ['p1', 'p2', 'p3', 'p4'][k % 4], { eventoId: 'e1', localId: 'l1', distanciaM: 800, inicio: new Date(AGORA.getTime() - (k + 1) * 3600_000), fim: new Date(AGORA.getTime() - k * 3600_000) }))
+    const p = montarPacote({ igreja: 'Transforme', titulo: 'Relatórios', base: { ...base, periodo: { de: '2026-01-01', ate: '2026-12-31' }, itens: muitos }, filtros: 'Sem filtros', relatorios: ['chegada', 'pessoa'], geradoEm: AGORA })
+    expect(p.tabelas[0].linhas).toHaveLength(5000)
+    const t0 = performance.now()
+    const blob = await montarXlsx(p)
+    expect(performance.now() - t0).toBeLessThan(3000)
+    expect(blob.size).toBeGreaterThan(10_000)
+  }, 20_000)
+})
