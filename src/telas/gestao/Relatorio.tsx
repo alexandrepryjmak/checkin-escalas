@@ -17,7 +17,7 @@ export function Relatorio() {
   const { vinculoAtivo } = usarSessao()
   const perfil = vinculoAtivo?.perfil
   if (!vinculoAtivo || (perfil !== 'admin' && perfil !== 'lider' && perfil !== 'consulta')) return <Navigate to="/" replace />
-  return <TelaRelatorio key={vinculoAtivo.id} igrejaId={vinculoAtivo.igrejaId} ministerioIdsDoLider={perfil === 'lider' ? vinculoAtivo.ministerioIds : null} />
+  return <TelaRelatorio key={vinculoAtivo.id} igrejaId={vinculoAtivo.igrejaId} ministerioIdsDoLider={perfil === 'lider' ? vinculoAtivo.ministeriosLiderados : null} />
 }
 
 const dataBr = (iso: string) => iso.split('-').reverse().join('/')

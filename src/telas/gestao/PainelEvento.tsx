@@ -4,6 +4,7 @@ import { usarDados } from '../../cliente/dados'
 import { usarSessao } from '../../cliente/sessao'
 import { chaveOcorrencia, type Evento } from '../../shared/escala'
 import type { Local, Ministerio, Pessoa } from '../../shared/gestao'
+import type { Funcao } from '../../shared/estrutura'
 import type { Regras } from '../../shared/regras'
 import { hojeNoFuso, limitesDoPeriodo, ROTULO_ENTRADA_PAINEL, ROTULO_SAIDA_PAINEL, rotuloDistancia, type ItemPresenca } from '../../shared/painel'
 import { agruparPorMinisterio, resumir, situacaoEfetiva } from '../../shared/resumo'
@@ -24,13 +25,13 @@ export function PainelEvento() {
     <TelaPainel
       key={vinculoAtivo.id}
       igrejaId={vinculoAtivo.igrejaId}
-      ministerioIdsDoLider={perfil === 'lider' ? vinculoAtivo.ministerioIds : null}
+      ministerioIdsDoLider={perfil === 'lider' ? vinculoAtivo.ministeriosLiderados : null}
       mostrarAvisos={perfil === 'admin' || perfil === 'lider'}
     />
   )
 }
 
-type Base = { fuso: string; eventos: Evento[]; locais: Local[]; ministerios: Ministerio[]; pessoas: Pessoa[] }
+type Base = { fuso: string; eventos: Evento[]; locais: Local[]; ministerios: Ministerio[]; pessoas: Pessoa[]; funcoes: Funcao[] }
 
 type Ocorrencia = { chave: string; inicio: Date; fim: Date; eventoId: string; localId: string; itens: ItemPresenca[] }
 
@@ -48,14 +49,15 @@ function agruparOcorrencias(itens: ItemPresenca[]): Ocorrencia[] {
 function TelaPainel({ igrejaId, ministerioIdsDoLider, mostrarAvisos }: { igrejaId: string; ministerioIdsDoLider: string[] | null; mostrarAvisos: boolean }) {
   const dados = usarDados()
   const base = usarCarga<Base>(async () => {
-    const [fuso, eventos, locais, ministerios, pessoas] = await Promise.all([
+    const [fuso, eventos, locais, ministerios, pessoas, funcoes] = await Promise.all([
       dados.lerFuso(igrejaId),
       dados.listarEventos(igrejaId),
       dados.listarLocais(igrejaId),
       dados.listarMinisterios(igrejaId),
       dados.listarPessoas(igrejaId),
+      dados.listarFuncoes(igrejaId),
     ])
-    return { fuso, eventos, locais, ministerios, pessoas }
+    return { fuso, eventos, locais, ministerios, pessoas, funcoes }
   }, `painel:${igrejaId}`)
   const agora = usarAgora()
   const [dataEscolhida, setDataEscolhida] = useState('')
@@ -83,6 +85,7 @@ function TelaPainel({ igrejaId, ministerioIdsDoLider, mostrarAvisos }: { igrejaI
   const local = (id: string) => b.locais.find((l) => l.id === id)
   const nomeMinisterio = (id: string) => b.ministerios.find((m) => m.id === id)?.nome ?? 'Ministério'
   const nomePessoa = (id: string) => b.pessoas.find((p) => p.id === id)?.nome ?? 'Pessoa'
+  const nomeFuncao = (id: string | null | undefined) => (id ? b.funcoes.find((f) => f.id === id)?.nome ?? null : null)
   const rotuloOcorrencia = (o: Ocorrencia) => `${nomeEvento(o.eventoId)} · ${rotuloHora(o.inicio, b.fuso)} · ${local(o.localId)?.nome ?? 'Local'}`
 
   return (
@@ -117,6 +120,7 @@ function TelaPainel({ igrejaId, ministerioIdsDoLider, mostrarAvisos }: { igrejaI
           presenca={presenca}
           nomeMinisterio={nomeMinisterio}
           nomePessoa={nomePessoa}
+          nomeFuncao={nomeFuncao}
           fuso={b.fuso}
         />
       )}
@@ -128,7 +132,7 @@ function TelaPainel({ igrejaId, ministerioIdsDoLider, mostrarAvisos }: { igrejaI
 }
 
 function Ocorrido({
-  ocorrencia, titulo, agora, presenca, nomeMinisterio, nomePessoa, fuso,
+  ocorrencia, titulo, agora, presenca, nomeMinisterio, nomePessoa, nomeFuncao, fuso,
 }: {
   ocorrencia: Ocorrencia
   titulo: string
@@ -136,6 +140,7 @@ function Ocorrido({
   presenca: { regras: Regras }
   nomeMinisterio: (id: string) => string
   nomePessoa: (id: string) => string
+  nomeFuncao: (id: string | null | undefined) => string | null
   fuso: string
 }) {
   // quem segue aguardando depois que a janela fechou já está sem confirmação (a rotina do banco pode demorar)
@@ -165,6 +170,7 @@ function Ocorrido({
                   item={item}
                   situacao={situacao}
                   nome={nomePessoa(item.vinculoId)}
+                  funcao={nomeFuncao(item.funcaoId)}
                   fuso={fuso}
                 />
               ))}
@@ -179,12 +185,15 @@ function Ocorrido({
  * Uma pessoa: a situação sempre em palavras. Quem chegou (no horário ou depois) leva o marcador verde; os demais,
  * o cinza. Sem vermelho e sem mapa: de quem ainda não chegou aparece só a distância aproximada, para quem pode ver.
  */
-function LinhaPessoa({ item, situacao, nome, fuso }: { item: ItemPresenca; situacao: SituacaoEntrada; nome: string; fuso: string }) {
+function LinhaPessoa({ item, situacao, nome, funcao, fuso }: { item: ItemPresenca; situacao: SituacaoEntrada; nome: string; funcao: string | null; fuso: string }) {
   const entrou = situacao === 'presente' || situacao === 'atrasado'
   const distancia = situacao === 'fora_do_local' && item.distanciaM !== null ? rotuloDistancia(item.distanciaM) : null
   return (
     <li className={`item linha-presenca ${entrou ? 'marcador-chegou' : 'marcador-neutro'}`} data-testid="pessoa-linha" data-situacao={situacao}>
-      <strong className="item-texto">{nome}</strong>
+      <span className="item-texto">
+        <strong>{nome}</strong>
+        {funcao && <span className="estado-saida">Função: {funcao}</span>}
+      </span>
       <span className="estado">
         {ROTULO_ENTRADA_PAINEL[situacao]}
         {entrou && item.entradaEm ? ` ${rotuloHora(item.entradaEm, fuso)}` : ''}

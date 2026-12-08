@@ -3,6 +3,7 @@ import { usarDados } from '../../cliente/dados'
 import { registrarAcaoSemFalhar } from '../../cliente/log'
 import { gerarRepeticoes, MAX_SEMANAS, montarPeriodo, validarEscala, type Evento, type NovoItemEscala } from '../../shared/escala'
 import type { Local, Ministerio, Pessoa } from '../../shared/gestao'
+import type { Classificacao, Funcao } from '../../shared/estrutura'
 import { mensagemDeErro } from '../config/usarCarga'
 
 const NOVO = '__novo__'
@@ -15,10 +16,14 @@ type Props = {
   /** Só os ministérios que a pessoa pode gerenciar. */
   ministerios: Ministerio[]
   pessoas: Pessoa[]
+  /** Funções de todos os ministérios; o formulário mostra as do ministério escolhido. */
+  funcoes: Funcao[]
+  tiposEvento: Classificacao[]
+  tiposEscala: Classificacao[]
   onSalvo: () => void
 }
 
-export function FormEscala({ igrejaId, fuso, eventos, locais, ministerios, pessoas, onSalvo }: Props) {
+export function FormEscala({ igrejaId, fuso, eventos, locais, ministerios, pessoas, funcoes, tiposEvento, tiposEscala, onSalvo }: Props) {
   const dados = usarDados()
   const [eventoId, setEventoId] = useState<string>(eventos[0]?.id ?? NOVO)
   const [novoNome, setNovoNome] = useState('')
@@ -29,6 +34,10 @@ export function FormEscala({ igrejaId, fuso, eventos, locais, ministerios, pesso
   const [diaSeguinte, setDiaSeguinte] = useState(false)
   const [ministerioId, setMinisterioId] = useState(ministerios[0]?.id ?? '')
   const [escolhidas, setEscolhidas] = useState<string[]>([])
+  /** Função de cada pessoa escolhida (id da pessoa para id da função); sem entrada, sem função. */
+  const [funcaoDe, setFuncaoDe] = useState<Record<string, string>>({})
+  const [tipoEventoId, setTipoEventoId] = useState('')
+  const [tipoEscalaId, setTipoEscalaId] = useState('')
   const [semanas, setSemanas] = useState('1')
   const [erros, setErros] = useState<string[]>([])
   const [resultado, setResultado] = useState<string | null>(null)
@@ -36,10 +45,12 @@ export function FormEscala({ igrejaId, fuso, eventos, locais, ministerios, pesso
 
   const eventoSelecionado = eventoId === NOVO || eventos.some((e) => e.id === eventoId) ? eventoId : NOVO
   const doMinisterio = pessoas.filter((p) => p.ativo && p.ministerioIds.includes(ministerioId))
+  const funcoesDoMinisterio = funcoes.filter((f) => f.ministerioId === ministerioId).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
 
   function trocarMinisterio(id: string) {
     setMinisterioId(id)
     setEscolhidas([])
+    setFuncaoDe({})
   }
 
   function alternar(id: string) {
@@ -70,12 +81,17 @@ export function FormEscala({ igrejaId, fuso, eventos, locais, ministerios, pesso
       if (!evento) {
         evento = eventos.find((x) => x.nome.trim().toLowerCase() === nome.toLowerCase())
         if (!evento) {
-          evento = await dados.criarEvento(igrejaId, nome)
+          evento = await dados.criarEvento(igrejaId, nome, tipoEventoId === '' ? null : tipoEventoId)
           await registrarAcaoSemFalhar('Evento criado', evento.nome)
         }
       }
       const itens: NovoItemEscala[] = gerarRepeticoes(base, fuso, nSemanas).flatMap((p) =>
-        escolhidas.map((vinculoId) => ({ eventoId: evento.id, ministerioId, vinculoId, localId, inicio: p.inicio, fim: p.fim })),
+        escolhidas.map((vinculoId) => ({
+          eventoId: evento.id, ministerioId, vinculoId, localId, inicio: p.inicio, fim: p.fim,
+          // só função do ministério escolhido (o banco também recusa outra)
+          funcaoId: funcoesDoMinisterio.some((f) => f.id === funcaoDe[vinculoId]) ? funcaoDe[vinculoId] : null,
+          tipoEscalaId: tipoEscalaId === '' ? null : tipoEscalaId,
+        })),
       )
       const r = await dados.criarItensEscala(igrejaId, itens)
       const ministerio = ministerios.find((m) => m.id === ministerioId)?.nome ?? ''
@@ -85,6 +101,7 @@ export function FormEscala({ igrejaId, fuso, eventos, locais, ministerios, pesso
         : `Escala criada com ${r.criados} item(ns).`
       setResultado(texto)
       setEscolhidas([])
+      setFuncaoDe({})
       setEventoId(evento.id)
       setNovoNome('')
       onSalvo()
@@ -116,6 +133,17 @@ export function FormEscala({ igrejaId, fuso, eventos, locais, ministerios, pesso
         <label className="campo">
           Nome do novo evento
           <input value={novoNome} onChange={(e) => setNovoNome(e.target.value)} />
+        </label>
+      )}
+      {eventoSelecionado === NOVO && tiposEvento.length > 0 && (
+        <label className="campo">
+          Tipo de evento
+          <select value={tipoEventoId} onChange={(e) => setTipoEventoId(e.target.value)}>
+            <option value="">Sem tipo</option>
+            {tiposEvento.map((t) => (
+              <option key={t.id} value={t.id}>{t.nome}</option>
+            ))}
+          </select>
         </label>
       )}
       <label className="campo">
@@ -153,14 +181,38 @@ export function FormEscala({ igrejaId, fuso, eventos, locais, ministerios, pesso
           ))}
         </select>
       </label>
+      {tiposEscala.length > 0 && (
+        <label className="campo">
+          Tipo de escala
+          <select value={tipoEscalaId} onChange={(e) => setTipoEscalaId(e.target.value)}>
+            <option value="">Sem tipo</option>
+            {tiposEscala.map((t) => (
+              <option key={t.id} value={t.id}>{t.nome}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <fieldset className="grupo">
         <legend>Pessoas</legend>
         {doMinisterio.length === 0 && <p className="ajuda">Este ministério não tem pessoas ativas.</p>}
         {doMinisterio.map((p) => (
-          <label key={p.id} className="marcar">
-            <input type="checkbox" checked={escolhidas.includes(p.id)} onChange={() => alternar(p.id)} />
-            {p.nome}
-          </label>
+          <div key={p.id}>
+            <label className="marcar">
+              <input type="checkbox" checked={escolhidas.includes(p.id)} onChange={() => alternar(p.id)} />
+              {p.nome}
+            </label>
+            {escolhidas.includes(p.id) && funcoesDoMinisterio.length > 0 && (
+              <label className="campo campo-recuado">
+                Função de {p.nome}
+                <select value={funcaoDe[p.id] ?? ''} onChange={(e) => setFuncaoDe((atual) => ({ ...atual, [p.id]: e.target.value }))}>
+                  <option value="">Sem função</option>
+                  {funcoesDoMinisterio.map((f) => (
+                    <option key={f.id} value={f.id}>{f.nome}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
         ))}
       </fieldset>
       <label className="campo">
