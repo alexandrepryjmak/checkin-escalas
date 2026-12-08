@@ -395,18 +395,19 @@ export const dadosSupabase: Dados = {
   async lerRegras(igrejaId) {
     const { data, error } = await obterCliente()
       .from('regras_igreja')
-      .select('aviso_min, abre_min, tolerancia_min, fecha_min, raio_padrao_m, guarda_meses, local_exato_para')
+      .select('aviso_min, abre_min, tolerancia_min, fecha_min, raio_padrao_m, guarda_meses, local_exato_para, vespera_hora')
       .eq('igreja_id', igrejaId)
       .maybeSingle()
     falhou('regras_igreja', error)
     if (!data) return { ...REGRAS_PADRAO, localExatoPara: [...REGRAS_PADRAO.localExatoPara] }
     const l = data as {
       aviso_min: number; abre_min: number; tolerancia_min: number; fecha_min: number
-      raio_padrao_m: number; guarda_meses: number; local_exato_para: ('admin' | 'lider')[]
+      raio_padrao_m: number; guarda_meses: number; local_exato_para: ('admin' | 'lider')[]; vespera_hora?: number | null
     }
     const regras: Regras = {
       avisoMin: l.aviso_min, abreMin: l.abre_min, toleranciaMin: l.tolerancia_min, fechaMin: l.fecha_min,
       raioPadraoM: l.raio_padrao_m, guardaMeses: l.guarda_meses, localExatoPara: l.local_exato_para,
+      vesperaHora: l.vespera_hora ?? REGRAS_PADRAO.vesperaHora,
     }
     return regras
   },
@@ -418,6 +419,7 @@ export const dadosSupabase: Dados = {
         {
           igreja_id: igrejaId, aviso_min: r.avisoMin, abre_min: r.abreMin, tolerancia_min: r.toleranciaMin,
           fecha_min: r.fechaMin, raio_padrao_m: r.raioPadraoM, guarda_meses: r.guardaMeses, local_exato_para: r.localExatoPara,
+          vespera_hora: r.vesperaHora,
         },
         { onConflict: 'igreja_id' },
       )

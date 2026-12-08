@@ -71,18 +71,19 @@ export function criarBancoSupabase(cliente: ReturnType<typeof criarClienteServic
     async carregarRegras(igrejaId): Promise<Regras> {
       const { data, error } = await cliente
         .from('regras_igreja')
-        .select('aviso_min, abre_min, tolerancia_min, fecha_min, raio_padrao_m, guarda_meses, local_exato_para')
+        .select('aviso_min, abre_min, tolerancia_min, fecha_min, raio_padrao_m, guarda_meses, local_exato_para, vespera_hora')
         .eq('igreja_id', igrejaId)
         .maybeSingle()
       falhou('regras_igreja', error)
       if (!data) return REGRAS_PADRAO
       const r = data as {
         aviso_min: number; abre_min: number; tolerancia_min: number; fecha_min: number
-        raio_padrao_m: number; guarda_meses: number; local_exato_para: ('admin' | 'lider')[]
+        raio_padrao_m: number; guarda_meses: number; local_exato_para: ('admin' | 'lider')[]; vespera_hora?: number | null
       }
       return {
         avisoMin: r.aviso_min, abreMin: r.abre_min, toleranciaMin: r.tolerancia_min, fechaMin: r.fecha_min,
         raioPadraoM: r.raio_padrao_m, guardaMeses: r.guarda_meses, localExatoPara: r.local_exato_para,
+        vesperaHora: r.vespera_hora ?? REGRAS_PADRAO.vesperaHora,
       }
     },
 

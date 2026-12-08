@@ -8,14 +8,12 @@ function exigir(nome: string): string {
   return v
 }
 
-/** Tempo que o serviço de push guarda o aviso se o aparelho estiver sem rede: 15 min, depois ele perde a graça. */
-const TTL_SEGUNDOS = 900
-
 export function criarEnviarPush(): EnviarPush {
   setVapidDetails(exigir('VAPID_SUBJECT'), exigir('VAPID_PUBLIC_KEY'), exigir('VAPID_PRIVATE_KEY'))
-  return async (inscricao, carga) => {
+  // a validade (TTL) vem de quem chama: ttlDoAviso em src/servidor/avisos.ts (15 min ou 12 h, conforme o tipo)
+  return async (inscricao, carga, { ttl }) => {
     try {
-      await sendNotification({ endpoint: inscricao.endpoint, keys: inscricao.chaves }, carga, { TTL: TTL_SEGUNDOS, urgency: 'high' })
+      await sendNotification({ endpoint: inscricao.endpoint, keys: inscricao.chaves }, carga, { TTL: ttl, urgency: 'high' })
       return { ok: true }
     } catch (e) {
       const status = (e as { statusCode?: unknown }).statusCode

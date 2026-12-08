@@ -4,7 +4,7 @@ import { registrarAcao } from '../../cliente/log'
 import { validarRegras, type Regras as TipoRegras } from '../../shared/regras'
 import { mensagemDeErro, usarCarga } from './usarCarga'
 
-type Campos = { avisoMin: string; abreMin: string; toleranciaMin: string; fechaMin: string; raioPadraoM: string }
+type Campos = { avisoMin: string; abreMin: string; toleranciaMin: string; fechaMin: string; raioPadraoM: string; vesperaHora: string }
 
 const ROTULOS: [keyof Campos, string, string][] = [
   ['avisoMin', 'Aviso antes do início (min)', 'Quantos minutos antes do início o voluntário recebe o aviso.'],
@@ -12,6 +12,7 @@ const ROTULOS: [keyof Campos, string, string][] = [
   ['toleranciaMin', 'Tolerância para chegada no horário (min)', 'Até quantos minutos depois do início a chegada ainda conta como no horário.'],
   ['fechaMin', 'Até quando aceita a confirmação de chegada (min)', 'Quantos minutos depois do início o botão Cheguei deixa de aparecer.'],
   ['raioPadraoM', 'Raio padrão dos locais (metros)', 'Valor sugerido ao cadastrar um local novo.'],
+  ['vesperaHora', 'Hora do lembrete da véspera (0 a 23)', 'Hora, no fuso da igreja, em que o voluntário recebe o lembrete no dia anterior à escala.'],
 ]
 
 const aNumero = (t: string) => (t.trim() === '' ? NaN : Number(t))
@@ -30,7 +31,7 @@ export function Regras({ igrejaId }: { igrejaId: string }) {
     if (!r) return
     setCampos({
       avisoMin: String(r.avisoMin), abreMin: String(r.abreMin), toleranciaMin: String(r.toleranciaMin),
-      fechaMin: String(r.fechaMin), raioPadraoM: String(r.raioPadraoM),
+      fechaMin: String(r.fechaMin), raioPadraoM: String(r.raioPadraoM), vesperaHora: String(r.vesperaHora),
     })
     setExato(r.localExatoPara)
   }, [carga.dados])
@@ -40,7 +41,7 @@ export function Regras({ igrejaId }: { igrejaId: string }) {
   const novas: TipoRegras = {
     avisoMin: aNumero(campos.avisoMin), abreMin: aNumero(campos.abreMin), toleranciaMin: aNumero(campos.toleranciaMin),
     fechaMin: aNumero(campos.fechaMin), raioPadraoM: aNumero(campos.raioPadraoM),
-    guardaMeses: carga.dados.guardaMeses, localExatoPara: exato,
+    guardaMeses: carga.dados.guardaMeses, localExatoPara: exato, vesperaHora: aNumero(campos.vesperaHora),
   }
   const erros = validarRegras(novas)
 

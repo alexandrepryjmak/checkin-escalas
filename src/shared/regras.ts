@@ -7,6 +7,8 @@ export type Regras = {
   guardaMeses: number
   /** Quem vê a distância aproximada de quem ainda não chegou (coluna local_exato_para, nome mantido da 0001). */
   localExatoPara: ('admin' | 'lider')[]
+  /** Hora local (0 a 23) do lembrete da véspera, no fuso da igreja. */
+  vesperaHora: number
 }
 
 export const REGRAS_PADRAO: Regras = {
@@ -17,6 +19,7 @@ export const REGRAS_PADRAO: Regras = {
   raioPadraoM: 100,
   guardaMeses: 12,
   localExatoPara: ['admin', 'lider'],
+  vesperaHora: 18,
 }
 
 /** Teto de sanidade (24 h) para aviso, abertura e fechamento: o notificador e o banco contam com isso. */
@@ -49,6 +52,9 @@ export function validarRegras(r: Regras): string[] {
   }
   if (!Array.isArray(r.localExatoPara) || r.localExatoPara.some((p) => p !== 'admin' && p !== 'lider')) {
     erros.push('A distância aproximada só pode ser vista por administrador e líder.')
+  }
+  if (!Number.isInteger(r.vesperaHora) || r.vesperaHora < 0 || r.vesperaHora > 23) {
+    erros.push('A hora do lembrete da véspera deve ser um número inteiro de 0 a 23.')
   }
   return erros
 }
