@@ -389,8 +389,10 @@ drop policy vinculos_ler on checkin.vinculos;
 create policy vinculos_ler on checkin.vinculos for select to authenticated
   using (id = any ((select checkin.meus_vinculos())::uuid[])
          or checkin.meu_perfil(igreja_id) in ('admin', 'consulta')
-         or id in (select vm.vinculo_id from checkin.vinculo_ministerios vm
-                    where vm.ministerio_id = any ((select checkin.meus_ministerios_liderados())::uuid[])));
+         -- exists correlacionado: o custo depende das linhas pedidas, não do tamanho da tabela inteira
+         or exists (select 1 from checkin.vinculo_ministerios vm
+                     where vm.vinculo_id = vinculos.id
+                       and vm.ministerio_id = any ((select checkin.meus_ministerios_liderados())::uuid[])));
 
 drop policy vinculo_ministerios_ler on checkin.vinculo_ministerios;
 create policy vinculo_ministerios_ler on checkin.vinculo_ministerios for select to authenticated
@@ -430,9 +432,11 @@ create policy itens_apagar on checkin.itens_escala for delete to authenticated
 drop policy registros_ler on checkin.registros;
 create policy registros_ler on checkin.registros for select to authenticated
   using (checkin.meu_perfil(igreja_id) in ('admin', 'consulta')
-         or item_id in (select i.id from checkin.itens_escala i
-                         where i.ministerio_id = any ((select checkin.meus_ministerios_liderados())::uuid[])
-                            or i.vinculo_id = any ((select checkin.meus_vinculos())::uuid[])));
+         -- exists correlacionado pelo id do item: sem varrer itens_escala de todas as igrejas a cada leitura
+         or exists (select 1 from checkin.itens_escala i
+                     where i.id = registros.item_id
+                       and (i.ministerio_id = any ((select checkin.meus_ministerios_liderados())::uuid[])
+                            or i.vinculo_id = any ((select checkin.meus_vinculos())::uuid[]))));
 
 drop policy funcoes_incluir on checkin.funcoes;
 drop policy funcoes_alterar on checkin.funcoes;
