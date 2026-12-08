@@ -45,8 +45,8 @@ A tabela completa, com a origem de cada valor, está em `docs/publicacao.md`, pa
 Cinco perfis, com menus próprios: dono da plataforma, administrador da igreja, líder de ministério, consulta e voluntário. O login é só com conta Google, e o banco impõe isso: dono e vínculos são reconhecidos pelo e-mail da identidade Google (`checkin.email_google()`), nunca pelo e-mail do token, então uma conta de e-mail e senha do mesmo projeto não ganha acesso. A pessoa entra se o e-mail da conta estiver cadastrado em Pessoas de alguma igreja ativa. Ao entrar, `checkin.vincular_pessoa()` liga a conta ao cadastro. Quem tem vínculo em mais de uma igreja escolhe a igreja no app. Quem tem perfil de gestão também pode ser escalado: o item Minhas escalas, no menu de administrador, líder e consulta, abre a mesma tela de chegada do voluntário.
 
 - Voluntário: Início, Histórico e Perfil.
-- Líder: Quem já chegou, Escalas, Participação e Minhas escalas. Vê só os ministérios que lidera: os ligados a ele em Pessoas e, desde a versão 2, todos os que estão abaixo das unidades da Estrutura que ele lidera.
-- Consulta: Quem já chegou e Participação da igreja toda, sem edição, mais Minhas escalas.
+- Líder: Quem já chegou, Painel, Escalas, Relatórios e Minhas escalas. Vê só os ministérios que lidera: os ligados a ele em Pessoas e, desde a versão 2, todos os que estão abaixo das unidades da Estrutura que ele lidera.
+- Consulta: Quem já chegou, Painel e Relatórios da igreja toda, sem edição, mais Minhas escalas.
 - Administrador: tudo do líder para a igreja toda, mais Configurações.
 - Dono da plataforma: Igrejas e Números.
 
@@ -167,11 +167,18 @@ Aviso de custo: no plano gratuito da Netlify (por créditos), uma função a cad
 
 Não dá para testar sem celular de verdade a entrega real de push (serviço do Google ou da Apple). O roteiro está em `docs/roteiro-piloto.md`. Ficam a conferir: entrega real do aviso no Android e no iPhone instalado, toque no aviso abrindo a escala certa, `pg_cron` e `pg_net` no projeto real, a duração da função `enviar-avisos` e a fila `net.http_request_queue` fechada aos papéis de cliente (guia `docs/publicacao.md`, passo 12).
 
-## Quem já chegou e Participação
+## Quem já chegou, Painel e Relatórios
 
 Quem já chegou (rota `/painel`): o líder, a consulta e o administrador escolhem uma data e, havendo mais de uma ocorrência no dia, a ocorrência. Veem os contadores (Chegaram, Chegaram depois do início, A caminho, Sem confirmação, Aguardando) e a lista agrupada por ministério, com a situação sempre em palavras. Quem chegou, no horário ou depois, tem o marcador verde; os demais, o cinza. Não há vermelho nem mapa. A tela se atualiza sozinha: assina o Supabase Realtime em `itens_escala` e também consulta o banco a cada 30 segundos, então o Realtime é um ganho e não uma exigência. Só inclusões e alterações são assinadas: o Realtime não filtra exclusões por igreja, e um item apagado some na consulta seguinte. De quem está a caminho, o administrador e o líder do ministério (se a igreja permitir em Regras de chegada) leem "a cerca de 300 m do local", "a cerca de 2,4 km do local" ou "a cerca de 2 km do local". A consulta lê só "a caminho".
 
-Participação (rota `/relatorio`): período (padrão, 30 dias), ministério e pessoa filtram a tabela por pessoa (Escalas, Chegadas, Depois do início, Sem confirmação, sem percentual) e o detalhe das escalas. Exporta em Excel (exceljs, carregado só quando se exporta), com as planilhas Resumo e Detalhe, sem coordenadas, sem distância e sem e-mails. As leituras são feitas em páginas de 1000 linhas e supõem que o `max_rows` do PostgREST seja 1000 ou mais (guia `docs/publicacao.md`, passo 12). O líder só vê os ministérios que lidera, nas duas telas.
+Painel (rota `/indicadores`) e Relatórios (rota `/relatorios`, que substitui a antiga Participação; `/relatorio` redireciona): mesmos filtros nas duas telas. Período com atalhos (mês atual, mês passado, ano atual, últimos 12 meses, que é o padrão), unidade da estrutura (inclui tudo o que está abaixo dela), ministério, tipo de evento, tipo de escala, local e função. O líder só vê nos filtros o que está no escopo dele. Definições (`src/shared/indicadores.ts`): escalados são as escalas do período que já começaram; no horário, depois do início, longe do local (tocou em Cheguei fora do raio e não confirmou depois) e sem confirmação, cada um com o percentual sobre os escalados, arredondado sem casas, e "sem dados" quando não há escalados. Escalas futuras entram só em "A acontecer".
+
+- Painel: cartões de indicadores, evolução (por semana até 92 dias, por mês acima disso) e barras empilhadas por ministério, tipo de evento, tipo de escala, função e local. Gráficos em SVG próprio, com a tabela equivalente em "Ver tabela".
+- Relatórios: Chegada (por evento e horário, com a hora da chegada e, para quem a regra da igreja permite, a distância aproximada lida só pela visão `registros_visiveis`), Volume (por mês e por ano), Por tipo de evento, Por tipo de escala, Por ministério (com a unidade acima), Por função, Por local e Por pessoa. Filtro extra de pessoa.
+- Exportação nas duas telas: PDF A4 (jspdf e jspdf-autotable), Excel com uma aba por relatório (exceljs) e PowerPoint 16:9 com gráficos nativos e tabelas de até 12 linhas por slide (pptxgenjs). As bibliotecas carregam só no clique e ficam fora do cache do celular. Nome: `painel-<igreja>-<de>-a-<ate>.<ext>`. Sem coordenadas e sem e-mails.
+- Totais além do prazo de guarda (migração `0016_totais.sql`): antes de apagar, a limpeza diária soma em `checkin.totais_mensais` os itens que vai apagar, por mês (no fuso da igreja), ministério, tipo de evento, tipo de escala, local e função, sem nomes de pessoas. Admin e consulta leem os totais da igreja; o líder, os do seu escopo. O painel soma os totais na evolução e no Volume e avisa quando o período tem meses só com totais.
+
+As leituras são feitas em páginas de 1000 linhas e supõem que o `max_rows` do PostgREST seja 1000 ou mais (guia `docs/publicacao.md`, passo 12). A agregação é feita no navegador.
 
 ## Dono da plataforma
 
@@ -181,7 +188,7 @@ O e-mail do dono nunca pode ser membro de uma igreja. O banco recusa esse e-mail
 
 ## Guarda de dados e rotinas agendadas
 
-A limpeza diária também mora no banco (migração `0010_guarda.sql`), sem função na Netlify. O `pg_cron` roda `checkin.limpar_registros()` todos os dias às 06:00 UTC (03:00 em Brasília). Para cada igreja, com a guarda em meses das regras (12 quando a igreja não gravou regras), a função apaga os registros e as escalas que terminaram antes do prazo, os eventos antigos que ficaram sem escala e o registro de ações antigo. Pessoas, aceites de termo, locais e ministérios nunca são apagados por ela. Igreja desativada também é limpa. A função devolve o total de linhas apagadas. O corte é calculado em UTC.
+A limpeza diária também mora no banco (migração `0010_guarda.sql`), sem função na Netlify. O `pg_cron` roda `checkin.limpar_registros()` todos os dias às 06:00 UTC (03:00 em Brasília). Para cada igreja, com a guarda em meses das regras (12 quando a igreja não gravou regras), a função apaga os registros e as escalas que terminaram antes do prazo, os eventos antigos que ficaram sem escala e o registro de ações antigo. Antes de apagar, soma as escalas que vão sair em `checkin.totais_mensais` (migração `0016_totais.sql`, sem nomes de pessoas). Pessoas, aceites de termo, locais e ministérios nunca são apagados por ela. Igreja desativada também é limpa. A função devolve o total de linhas apagadas. O corte é calculado em UTC.
 
 ### Conferir que as duas rotinas existem
 
