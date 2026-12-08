@@ -19,11 +19,11 @@ async function planilhaDeTeste(linhas: unknown[][]): Promise<Buffer> {
   return Buffer.from((await wb.xlsx.writeBuffer()) as ArrayBuffer)
 }
 
-test('a área de Configurações tem as seis seções', async ({ page }) => {
+test('a área de Configurações tem as oito seções', async ({ page }) => {
   await abrirConfig(page, 'Locais')
   await expect(page.getByRole('heading', { name: 'Configurações' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Configurações' }).getByRole('link')).toHaveText([
-    'Locais', 'Ministérios', 'Pessoas', 'Regras de chegada', 'Guarda de dados', 'Registro',
+    'Locais', 'Ministérios', 'Estrutura', 'Tipos', 'Pessoas', 'Regras de chegada', 'Guarda de dados', 'Registro',
   ])
 })
 

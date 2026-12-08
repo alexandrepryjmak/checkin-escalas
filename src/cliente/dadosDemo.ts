@@ -195,14 +195,16 @@ const porNome = (a: { nome: string }, b: { nome: string }) => a.nome.localeCompa
 
 /**
  * Escopo do líder de demonstração, como checkin.lidero (0015): o vínculo precisa estar ativo e com perfil
- * líder agora; valem os ministérios ligados a ele e os que estão abaixo das unidades que ele lidera.
+ * líder agora; valem o ministério que ele lidera diretamente e os que estão abaixo das unidades que ele lidera.
+ * Na demonstração, a liderança direta continua sendo só o Louvor (como na versão 1): o Bruno ligado a outro
+ * ministério em Pessoas serve nele como voluntário (cenário dos testes de Quem já chegou).
  */
 function ministeriosDoLiderDemo(): string[] {
   const vinculoId = `vinculo-${PESSOAS_DEMO.lider.id}`
   const pessoa = gestao.pessoas.find((p) => p.id === vinculoId)
   if (!pessoa || !pessoa.ativo || pessoa.perfil !== 'lider') return []
   return ministeriosLiderados({
-    diretos: pessoa.ministerioIds,
+    diretos: pessoa.ministerioIds.filter((m) => m === MINISTERIO_DEMO),
     unidades: gestao.liderancas.filter((l) => l.vinculoId === vinculoId).map((l) => l.unidadeId),
     todasUnidades: gestao.unidades,
     ministerios: gestao.ministerios,

@@ -171,6 +171,7 @@ details summary { min-height: var(--altura-toque); display: flex; align-items: c
 
 /* estrutura ministerial: campo logo abaixo da pessoa escolhida e organograma em lista recuada */
 .campo-recuado { margin: 0 0 8px 32px; }
+.item-detalhe { flex-basis: 100%; }
 .organograma { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
 .organograma-linha {
   display: flex; flex-direction: column; gap: 2px; padding: 10px 14px;
