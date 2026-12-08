@@ -45,7 +45,7 @@ A tabela completa, com a origem de cada valor, está em `docs/publicacao.md`, pa
 Cinco perfis, com menus próprios: dono da plataforma, administrador da igreja, líder de ministério, consulta e voluntário. O login é só com conta Google, e o banco impõe isso: dono e vínculos são reconhecidos pelo e-mail da identidade Google (`checkin.email_google()`), nunca pelo e-mail do token, então uma conta de e-mail e senha do mesmo projeto não ganha acesso. A pessoa entra se o e-mail da conta estiver cadastrado em Pessoas de alguma igreja ativa. Ao entrar, `checkin.vincular_pessoa()` liga a conta ao cadastro. Quem tem vínculo em mais de uma igreja escolhe a igreja no app. Quem tem perfil de gestão também pode ser escalado: o item Minhas escalas, no menu de administrador, líder e consulta, abre a mesma tela de chegada do voluntário.
 
 - Voluntário: Início, Histórico e Perfil.
-- Líder: Quem já chegou, Escalas, Participação e Minhas escalas. Vê só os ministérios que lidera.
+- Líder: Quem já chegou, Escalas, Participação e Minhas escalas. Vê só os ministérios que lidera: os ligados a ele em Pessoas e, desde a versão 2, todos os que estão abaixo das unidades da Estrutura que ele lidera.
 - Consulta: Quem já chegou e Participação da igreja toda, sem edição, mais Minhas escalas.
 - Administrador: tudo do líder para a igreja toda, mais Configurações.
 - Dono da plataforma: Igrejas e Números.
@@ -54,10 +54,12 @@ Igreja desativada não dá acesso a ninguém. Uma pessoa nunca é apagada pelo a
 
 ## Configurações
 
-Área do administrador, com seis seções.
+Área do administrador, com oito seções.
 
 - Locais: nome, endereço, ponto no mapa (Leaflet com OpenStreetMap) e raio em metros. O padrão é 100. É a única tela do app com mapa.
-- Ministérios: nomes editáveis, únicos na igreja.
+- Ministérios: nomes editáveis, únicos na igreja, e a lista de funções de cada um (Vocal, Guitarra...), escolhidas para cada pessoa ao montar a escala.
+- Estrutura (opcional, migração `0015_estrutura.sql`): níveis com nome e ordem (Campus, Área, Departamento...), unidades em árvore, ministérios ligados às unidades, líderes de cada unidade e o organograma em lista recuada. O banco recusa ciclo, unidade acima de outra igreja e apagar unidade com unidades ou ministérios abaixo. Só pessoa ativa com perfil líder ou administrador lidera unidade. A regra de escopo está em `checkin.lidero`, que as políticas já usavam: mover ou apagar unidade, desligar ministério, rebaixar ou desativar o líder muda o acesso na hora. Igreja sem estrutura funciona como antes.
+- Tipos (opcional): tipos de evento, escolhidos ao criar o evento, e tipos de escala, escolhidos ao criar a escala.
 - Pessoas: nome, e-mail Google, perfil e ministérios. Desativar mantém o histórico. Há importação de várias pessoas por planilha (exceljs), que pula e-mails já cadastrados.
 - Regras de chegada: aviso 10 minutos antes do início, o voluntário pode avisar a chegada a partir de 30 minutos antes, tolerância de 15 minutos para chegada no horário, confirmação aceita até 60 minutos depois do início, raio padrão de 100 metros, guarda de 12 meses e quem vê a distância aproximada de quem ainda não chegou (administrador e líder por padrão; no banco, a coluna `regras_igreja.local_exato_para`). A regra de ler a localização só no toque em Cheguei não é configurável.
 - Guarda de dados: prazo em meses.
@@ -65,7 +67,7 @@ Igreja desativada não dá acesso a ninguém. Uma pessoa nunca é apagada pelo a
 
 ## Escalas
 
-Cada item liga uma pessoa a um local, com data, início e fim, dentro de um evento. A escala pode repetir toda semana por até 12 semanas e pode terminar no dia seguinte. A mesma pessoa pode ter vários itens no mesmo dia, em locais diferentes, mas o banco recusa o mesmo evento, local e início repetido para a mesma pessoa. O administrador escala qualquer pessoa. O líder escala só no ministério que lidera e só pessoas ligadas a ele.
+Cada item liga uma pessoa a um local, com data, início e fim, dentro de um evento. A escala pode repetir toda semana por até 12 semanas e pode terminar no dia seguinte. A mesma pessoa pode ter vários itens no mesmo dia, em locais diferentes, mas o banco recusa o mesmo evento, local e início repetido para a mesma pessoa. O administrador escala qualquer pessoa. O líder escala só nos ministérios que lidera e só pessoas ligadas a eles. Tipo de evento, tipo de escala e a função de cada pessoa são opcionais; a função aparece na lista de escalas, em Quem já chegou, no cartão do voluntário e no aviso de escalado ("Função: Vocal."). O banco só aceita função do mesmo ministério do item.
 
 Escala que já começou não pode ser alterada nem apagada pelo app. Ela conta como iniciada quando o botão Cheguei passa a aparecer ou quando já há chegada registrada. Evento com histórico também não pode ser apagado.
 
