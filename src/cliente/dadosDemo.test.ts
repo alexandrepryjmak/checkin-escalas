@@ -58,6 +58,12 @@ describe('dadosDemo, aparelhos de aviso', () => {
     definirPerfilDemo('lider')
     expect(await dadosDemo.enviarAvisoTeste()).toBe(0)
   })
+  it('um aviso de teste a cada 30 s, como no servidor', async () => {
+    definirPerfilDemo('voluntario')
+    await dadosDemo.salvarInscricaoPush('https://push.exemplo.com/y', chaves)
+    expect(await dadosDemo.enviarAvisoTeste()).toBe(1)
+    await expect(dadosDemo.enviarAvisoTeste()).rejects.toThrow(/^Aguarde \d+ segundos? para enviar outro aviso de teste\.$/)
+  })
 })
 
 describe('dadosDemo, configurações', () => {

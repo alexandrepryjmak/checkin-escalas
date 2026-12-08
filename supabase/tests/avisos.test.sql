@@ -26,7 +26,7 @@
 -- Os cenários antigos (A a I) usam itens com aviso de escalado já enviado e criados em 01/01/2026, e
 -- pg_temp.avisos não mostra o resumo do líder, que tem seus próprios testes (O).
 begin;
-select plan(150);
+select plan(161);
 
 -- ===== Dados =====
 insert into auth.users (id, email) values
@@ -344,6 +344,23 @@ select throws_ok($$update checkin.regras_igreja set vespera_hora = 24 where igre
 select throws_ok($$update checkin.regras_igreja set vespera_hora = -1 where igreja_id = 'a0000000-0000-0000-0000-00000000000c'$$, '23514', null, 'vespera_hora negativa é recusada');
 select lives_ok($$update checkin.regras_igreja set vespera_hora = 23 where igreja_id = 'a0000000-0000-0000-0000-00000000000c'$$, 'vespera_hora 23 é aceita');
 select is((select vespera_hora::int from checkin.regras_igreja where igreja_id = 'a0000000-0000-0000-0000-00000000000b'), 18, 'vespera_hora padrão é 18');
+
+-- ===== Aviso de teste: intervalo mínimo de 30 s por usuário (coluna inscricoes_push.ultimo_teste_em) =====
+insert into checkin.inscricoes_push (usuario_id, endpoint, chaves) values
+  ('10000000-0000-0000-0000-000000000003', 'https://push.exemplo.com/fabio-1', '{"p256dh":"a","auth":"b"}'),
+  ('10000000-0000-0000-0000-000000000003', 'https://push.exemplo.com/fabio-2', '{"p256dh":"c","auth":"d"}'),
+  ('10000000-0000-0000-0000-000000000004', 'https://push.exemplo.com/gina-1', '{"p256dh":"e","auth":"f"}');
+select is(has_function_privilege('service_role', 'checkin.marcar_aviso_teste(uuid, timestamptz)', 'execute'), true, 'service_role marca o aviso de teste');
+select is(has_function_privilege('authenticated', 'checkin.marcar_aviso_teste(uuid, timestamptz)', 'execute'), false, 'authenticated não marca o aviso de teste');
+select is(has_function_privilege('anon', 'checkin.marcar_aviso_teste(uuid, timestamptz)', 'execute'), false, 'anon não marca o aviso de teste');
+select is(has_column_privilege('authenticated', 'checkin.inscricoes_push', 'ultimo_teste_em', 'update'), false, 'o cliente não muda ultimo_teste_em');
+select is(checkin.marcar_aviso_teste('10000000-0000-0000-0000-000000000003', '2026-12-13 12:00:00+00'), 0, 'primeiro teste: liberado');
+select is((select count(*)::int from checkin.inscricoes_push where usuario_id = '10000000-0000-0000-0000-000000000003' and ultimo_teste_em = '2026-12-13 12:00:00+00'), 2, 'a marca vai para todos os aparelhos da pessoa');
+select is(checkin.marcar_aviso_teste('10000000-0000-0000-0000-000000000003', '2026-12-13 12:00:10+00'), 20, '10 s depois: faltam 20 s');
+select is(checkin.marcar_aviso_teste('10000000-0000-0000-0000-000000000003', '2026-12-13 12:00:29.5+00'), 1, '29,5 s depois: falta 1 s (arredonda para cima)');
+select is(checkin.marcar_aviso_teste('10000000-0000-0000-0000-000000000004', '2026-12-13 12:00:10+00'), 0, 'outra pessoa não é afetada');
+select is(checkin.marcar_aviso_teste('10000000-0000-0000-0000-000000000003', '2026-12-13 12:00:30+00'), 0, '30 s depois: liberado de novo');
+select is(checkin.marcar_aviso_teste('10000000-0000-0000-0000-000000000002', '2026-12-13 12:00:30+00'), 0, 'quem não tem aparelho: liberado (não há para quem mandar)');
 
 -- ===== tique_avisos: sem configuração (ou sem pg_net) não falha =====
 select is((select count(*)::int from checkin.config_interna), 0, 'config_interna começa vazia');

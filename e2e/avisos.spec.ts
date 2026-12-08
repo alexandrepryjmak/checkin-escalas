@@ -131,3 +131,15 @@ test('quem dispensou o cartão da versão 1 ainda vê o cartão novo', async ({ 
   await page.getByLabel('Perfil de demonstração').selectOption('voluntario')
   await expect(page.getByTestId('cartao-avisos')).toBeVisible()
 })
+
+test('aviso de teste repetido em menos de 30 s pede para aguardar', async ({ page }) => {
+  await instalarNotificacaoControlada(page)
+  await page.goto('/?demo=1')
+  await page.getByLabel('Perfil de demonstração').selectOption('voluntario')
+  const cartao = page.getByTestId('cartao-avisos')
+  await cartao.getByRole('button', { name: 'Ativar avisos' }).click()
+  await cartao.getByRole('button', { name: 'Enviar aviso de teste' }).click()
+  await expect(cartao.getByRole('status')).toHaveText('Aviso de teste enviado para 1 aparelho.')
+  await cartao.getByRole('button', { name: 'Enviar aviso de teste' }).click()
+  await expect(cartao.getByRole('alert')).toHaveText(/^Aguarde \d+ segundos? para enviar outro aviso de teste\.$/)
+})

@@ -2,7 +2,7 @@ import { chaveResumo, selecionarAvisos } from '../shared/avisos'
 import { REGRAS_PADRAO, type Regras } from '../shared/regras'
 import type { BancoAvisos, CandidatoAviso, Inscricao } from './avisos'
 
-export type InscricaoMemoria = Inscricao & { usuarioId: string }
+export type InscricaoMemoria = Inscricao & { usuarioId: string; ultimoTesteEm?: Date }
 
 /**
  * Candidato guardado em memória. A antecedência do aviso vem de `regras`, como no banco real, e `comUsuario`
@@ -88,6 +88,14 @@ export function criarBancoAvisosMemoria(): BancoAvisosMemoria {
           ]),
         ],
       }
+    },
+    async marcarAvisoTeste(usuarioId, agora) {
+      // gêmea de checkin.marcar_aviso_teste: a marca fica nos aparelhos; sem aparelho, liberado
+      const meus = b.inscricoes.filter((i) => i.usuarioId === usuarioId)
+      const ultimo = Math.max(...meus.map((i) => i.ultimoTesteEm?.getTime() ?? -Infinity))
+      if (Number.isFinite(ultimo) && agora.getTime() < ultimo + 30_000) return Math.ceil((ultimo + 30_000 - agora.getTime()) / 1000)
+      for (const i of meus) i.ultimoTesteEm = new Date(agora)
+      return 0
     },
     async listarInscricoes(usuarioId) {
       return b.inscricoes.filter((i) => i.usuarioId === usuarioId).map(({ endpoint, chaves }) => ({ endpoint, chaves: { ...chaves } }))

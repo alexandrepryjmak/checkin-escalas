@@ -171,3 +171,28 @@ $$;
 
 revoke execute on function checkin.avisos_a_enviar(timestamptz) from public, anon, authenticated;
 grant execute on function checkin.avisos_a_enviar(timestamptz) to service_role;
+
+-- ---------- Aviso de teste: no máximo um a cada 30 s por pessoa ----------
+-- Sem tabela nova: a marca fica nos aparelhos da pessoa. O cliente lê a coluna (só dos próprios aparelhos,
+-- pela segurança por linha) mas não a altera: inscricoes_push não tem update para authenticated.
+alter table checkin.inscricoes_push add column ultimo_teste_em timestamptz null;
+
+-- Devolve quantos segundos faltam para o próximo teste (0 = liberado, e então já marca). Trava os aparelhos
+-- da pessoa durante a conferência, para dois pedidos ao mesmo tempo não passarem juntos. Só a service_role
+-- (função aviso-teste) chama.
+create function checkin.marcar_aviso_teste(p_usuario uuid, p_agora timestamptz default now()) returns int
+language plpgsql security definer set search_path = checkin, pg_temp as $$
+declare
+  v_ultimo timestamptz;
+begin
+  perform 1 from checkin.inscricoes_push where usuario_id = p_usuario for update;
+  select max(ultimo_teste_em) into v_ultimo from checkin.inscricoes_push where usuario_id = p_usuario;
+  if v_ultimo is not null and p_agora < v_ultimo + interval '30 seconds' then
+    return ceil(extract(epoch from (v_ultimo + interval '30 seconds' - p_agora)))::int;
+  end if;
+  update checkin.inscricoes_push set ultimo_teste_em = p_agora where usuario_id = p_usuario;
+  return 0;
+end $$;
+
+revoke execute on function checkin.marcar_aviso_teste(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function checkin.marcar_aviso_teste(uuid, timestamptz) to service_role;

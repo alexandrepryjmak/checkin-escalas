@@ -50,7 +50,12 @@ describe('enviarAvisoTeste', () => {
   })
 })
 
+let relogio = new Date('2026-12-13T12:00:00Z')
+
 describe('tratarPedidoAvisoTeste', () => {
+  beforeEach(() => {
+    relogio = new Date('2026-12-13T12:00:00Z')
+  })
   const pedido = (metodo = 'POST') => new Request('https://exemplo.netlify.app/.netlify/functions/aviso-teste', { method: metodo, headers: { Authorization: 'Bearer token' } })
   const deps = (autenticado: string | null) => {
     const { enviar, envios } = remetente()
@@ -59,6 +64,7 @@ describe('tratarPedidoAvisoTeste', () => {
       d: {
         banco,
         enviar,
+        agora: () => relogio,
         autenticar: async () => {
           if (!autenticado) throw new Error('nao_autenticado')
           return { usuarioId: autenticado, email: 'x@exemplo.com' }
@@ -84,5 +90,24 @@ describe('tratarPedidoAvisoTeste', () => {
     expect(r.status).toBe(200)
     expect(await r.json()).toEqual({ aparelhos: 2 })
     expect(envios.map((e) => e.endpoint)).not.toContain('https://push.exemplo.com/elisa')
+  })
+
+  it('um teste a cada 30 s por pessoa: antes disso recusa com 429, diz quanto falta e não envia', async () => {
+    const { d, envios } = deps(DIEGO)
+    expect((await tratarPedidoAvisoTeste(pedido(), d)).status).toBe(200)
+    relogio = new Date('2026-12-13T12:00:10Z')
+    const r = await tratarPedidoAvisoTeste(pedido(), d)
+    expect(r.status).toBe(429)
+    expect(await r.json()).toEqual({ erro: 'aguarde', segundos: 20 })
+    expect(envios).toHaveLength(2)
+    relogio = new Date('2026-12-13T12:00:30Z')
+    expect((await tratarPedidoAvisoTeste(pedido(), d)).status).toBe(200)
+    expect(envios).toHaveLength(4)
+  })
+  it('o intervalo de uma pessoa não barra outra', async () => {
+    const diego = deps(DIEGO)
+    await tratarPedidoAvisoTeste(pedido(), diego.d)
+    const elisa = deps(ELISA)
+    expect((await tratarPedidoAvisoTeste(pedido(), elisa.d)).status).toBe(200)
   })
 })

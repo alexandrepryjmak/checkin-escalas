@@ -17,7 +17,7 @@ export default async (req: Request): Promise<Response> => {
     } catch {
       return json(401, { erro: 'nao_autenticado' })
     }
-    return await tratarPedidoAvisoTeste(req, { banco: criarBancoAvisosSupabase(), enviar: criarEnviarPush(), autenticar: async () => usuario })
+    return await tratarPedidoAvisoTeste(req, { banco: criarBancoAvisosSupabase(), enviar: criarEnviarPush(), autenticar: async () => usuario, agora: () => new Date() })
   } catch (e) {
     console.error('aviso-teste: falha inesperada', e instanceof Error ? e.message : e)
     return json(500, { erro: 'falha_interna' })

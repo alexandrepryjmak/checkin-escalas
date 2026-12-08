@@ -1,4 +1,5 @@
 import { autorDoRegistro, EmailJaCadastrado, MinisterioJaExiste, type EntradaLog, type Local, type Ministerio, type NovaPessoa, type Pessoa } from '../shared/gestao'
+import { CAMINHO_FUNCAO_AVISO_TESTE, ErroAvisoTeste, mensagemAguarde } from '../shared/avisoTesteApi'
 import { MSG_ESCALA_COMECOU, type Evento, type ItemEscala } from '../shared/escala'
 import { MENSAGEM_ULTIMO_ADMIN, normalizarEmail } from '../shared/pessoas'
 import { REGRAS_PADRAO, type Regras } from '../shared/regras'
@@ -107,9 +108,6 @@ async function montarMinhas(linhas: LinhaMeuItem[]): Promise<MinhaEscala[]> {
     saidaEm: ultimo.get(`${l.id}|saida`) ?? null,
   }))
 }
-
-/** Função que manda o aviso de teste aos aparelhos de quem está logado. */
-const CAMINHO_FUNCAO_AVISO_TESTE = '/.netlify/functions/aviso-teste'
 
 const COLUNAS_MEU_ITEM = 'id, evento_id, local_id, inicio, fim, entrada, saida'
 
@@ -232,7 +230,8 @@ export const dadosSupabase: Dados = {
     const token = data.session?.access_token
     if (!token) throw new Error('Entre de novo para testar os avisos.')
     const resposta = await fetch(CAMINHO_FUNCAO_AVISO_TESTE, { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
-    const corpo = (await resposta.json().catch(() => null)) as { aparelhos?: unknown } | null
+    const corpo = (await resposta.json().catch(() => null)) as { aparelhos?: unknown; segundos?: unknown } | null
+    if (resposta.status === 429) throw new ErroAvisoTeste(mensagemAguarde(typeof corpo?.segundos === 'number' ? corpo.segundos : 30))
     if (!resposta.ok || typeof corpo?.aparelhos !== 'number') throw new Error('Não foi possível enviar o aviso de teste agora.')
     return corpo.aparelhos
   },

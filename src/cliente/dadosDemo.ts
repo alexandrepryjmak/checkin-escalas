@@ -1,4 +1,5 @@
 import { EmailJaCadastrado, MinisterioJaExiste, type ResultadoImportacao, type EntradaLog, type Local, type Ministerio, type NovaPessoa, type NovoLocal, type Pessoa } from '../shared/gestao'
+import { ErroAvisoTeste, INTERVALO_AVISO_TESTE_S, mensagemAguarde } from '../shared/avisoTesteApi'
 import { chaveDuplicidade, MSG_ESCALA_COMECOU, podeAlterarItem, type Evento, type ItemEscala, type ResultadoCriacao } from '../shared/escala'
 import { chaveMinisterio, MENSAGEM_ULTIMO_ADMIN, normalizarEmail, verificarUltimoAdmin } from '../shared/pessoas'
 import { REGRAS_PADRAO, type Regras } from '../shared/regras'
@@ -96,7 +97,7 @@ export function definirPerfilDemo(perfil: PerfilId): void {
 }
 
 /** Aparelhos de aviso da demonstração: endereço e a pessoa de demonstração dona dele agora. */
-let inscricoesPush = new Map<string, { chaves: { p256dh: string; auth: string }; dono: PerfilId }>()
+let inscricoesPush = new Map<string, { chaves: { p256dh: string; auth: string }; dono: PerfilId; ultimoTeste?: number }>()
 
 /** Dono atual de cada aparelho (para os testes conferirem que o endereço passa para quem entrou por último). */
 export function inscricoesPushDemo(): { endpoint: string; dono: PerfilId }[] {
@@ -284,8 +285,16 @@ export const dadosDemo: Dados = {
     if (inscricoesPush.get(endpoint)?.dono === perfilAtual) inscricoesPush.delete(endpoint)
   },
   async enviarAvisoTeste() {
-    // demonstração: não há serviço de push; conta os aparelhos de quem está no perfil atual
-    return [...inscricoesPush.values()].filter((i) => i.dono === perfilAtual).length
+    // demonstração: não há serviço de push; conta os aparelhos de quem está no perfil atual e respeita o
+    // mesmo intervalo do servidor (a marca fica nos aparelhos; sem aparelho, liberado)
+    const meus = [...inscricoesPush.values()].filter((i) => i.dono === perfilAtual)
+    const ultimo = Math.max(...meus.map((i) => i.ultimoTeste ?? -Infinity))
+    const agora = Date.now()
+    if (Number.isFinite(ultimo) && agora < ultimo + INTERVALO_AVISO_TESTE_S * 1000) {
+      throw new ErroAvisoTeste(mensagemAguarde(Math.ceil((ultimo + INTERVALO_AVISO_TESTE_S * 1000 - agora) / 1000)))
+    }
+    for (const i of meus) i.ultimoTeste = agora
+    return meus.length
   },
   async lerAceiteTermo(igrejaId) {
     const em = aceitesVigentes.get(igrejaId)

@@ -1,6 +1,7 @@
 // Avisos no celular (Web Push) do lado do aparelho. A permissão só é pedida em ativarAvisos, que as telas
 // chamam a partir de um toque; consultarEstado e renovarInscricao nunca perguntam nada.
 import { useCallback, useEffect, useState } from 'react'
+import { ErroAvisoTeste } from '../shared/avisoTesteApi'
 import { usarDados, type Dados } from './dados'
 import { MODO_DEMO } from './demo'
 
@@ -187,8 +188,8 @@ export function usarAvisos() {
     setResultadoTeste(null)
     try {
       setResultadoTeste(textoResultadoTeste(await dados.enviarAvisoTeste()))
-    } catch {
-      setErro('Não foi possível enviar o aviso de teste agora. Tente de novo em instantes.')
+    } catch (e) {
+      setErro(e instanceof ErroAvisoTeste ? e.message : 'Não foi possível enviar o aviso de teste agora. Tente de novo em instantes.')
     } finally {
       setOcupado(false)
     }

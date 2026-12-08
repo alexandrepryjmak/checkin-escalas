@@ -182,6 +182,12 @@ export function criarBancoAvisosSupabase(cliente: Cliente = criarClienteServico(
       }
     },
 
+    async marcarAvisoTeste(usuarioId, agora) {
+      const { data: segundos, error } = await cliente.rpc('marcar_aviso_teste', { p_usuario: usuarioId, p_agora: agora.toISOString() })
+      falhou('marcar_aviso_teste', error)
+      return typeof segundos === 'number' ? segundos : 0
+    },
+
     async listarInscricoes(usuarioId) {
       const { data: linhas, error } = await cliente.from('inscricoes_push').select('endpoint, chaves').eq('usuario_id', usuarioId)
       falhou('inscricoes_push', error)

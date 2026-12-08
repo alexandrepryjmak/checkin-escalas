@@ -13,6 +13,7 @@ export const CARGA_TESTE: CargaAviso = {
 }
 
 type PortaInscricoes = Pick<BancoAvisos, 'listarInscricoes' | 'removerInscricao'>
+type PortaAvisoTeste = PortaInscricoes & Pick<BancoAvisos, 'marcarAvisoTeste'>
 
 /** Manda o aviso de teste a todos os aparelhos do usuário. Devolve quantos receberam. */
 export async function enviarAvisoTeste(banco: PortaInscricoes, enviar: EnviarPush, usuarioId: string): Promise<{ aparelhos: number }> {
@@ -36,10 +37,13 @@ export async function enviarAvisoTeste(banco: PortaInscricoes, enviar: EnviarPus
 const json = (status: number, corpo: unknown) =>
   new Response(JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } })
 
-/** Tudo o que a função HTTP faz: método, token e o envio. O usuário vem só do token, nunca do corpo. */
+/**
+ * Tudo o que a função HTTP faz: método, token, intervalo mínimo de 30 s por pessoa e o envio. O usuário vem
+ * só do token, nunca do corpo. Antes do intervalo responde 429 com quantos segundos faltam, sem enviar nada.
+ */
 export async function tratarPedidoAvisoTeste(
   req: Request,
-  deps: { banco: PortaInscricoes; enviar: EnviarPush; autenticar: Autenticador },
+  deps: { banco: PortaAvisoTeste; enviar: EnviarPush; autenticar: Autenticador; agora: () => Date },
 ): Promise<Response> {
   if (req.method !== 'POST') return json(405, { erro: 'metodo_nao_permitido' })
   let usuarioId: string
@@ -48,5 +52,7 @@ export async function tratarPedidoAvisoTeste(
   } catch {
     return json(401, { erro: 'nao_autenticado' })
   }
+  const segundos = await deps.banco.marcarAvisoTeste(usuarioId, deps.agora())
+  if (segundos > 0) return json(429, { erro: 'aguarde', segundos })
   return json(200, await enviarAvisoTeste(deps.banco, deps.enviar, usuarioId))
 }

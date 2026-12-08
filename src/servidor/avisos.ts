@@ -55,6 +55,11 @@ export interface BancoAvisos {
   carregarResumo(grupo: GrupoResumo): Promise<DadosResumo>
   listarInscricoes(usuarioId: string): Promise<Inscricao[]>
   removerInscricao(endpoint: string): Promise<void>
+  /**
+   * Aviso de teste: no máximo um a cada 30 s por pessoa (checkin.marcar_aviso_teste). Devolve quantos segundos
+   * faltam; 0 quer dizer liberado, e o teste já fica marcado.
+   */
+  marcarAvisoTeste(usuarioId: string, agora: Date): Promise<number>
 }
 
 export type ResultadoPush = { ok: true } | { ok: false; status: number | null }
