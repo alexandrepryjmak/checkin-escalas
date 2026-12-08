@@ -209,8 +209,9 @@ export function criarBancoAvisosSupabase(cliente: Cliente = criarClienteServico(
       }
     },
 
-    async marcarAvisoTeste(usuarioId, agora) {
-      const { data: segundos, error } = await cliente.rpc('marcar_aviso_teste', { p_usuario: usuarioId, p_agora: agora.toISOString() })
+    async marcarAvisoTeste(usuarioId) {
+      // sem p_agora: o banco usa now(), o mesmo relógio para todas as instâncias da função
+      const { data: segundos, error } = await cliente.rpc('marcar_aviso_teste', { p_usuario: usuarioId })
       falhou('marcar_aviso_teste', error)
       return typeof segundos === 'number' ? segundos : 0
     },
