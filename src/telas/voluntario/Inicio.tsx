@@ -82,6 +82,7 @@ function CartaoEscala({ item, carga, agora, liberado, ocupado, aviso, destaque, 
     <li className="cartao minha-escala" id={`escala-${item.id}`} data-testid="minha-escala" data-item-id={item.id}>
       <p className="minha-escala-evento"><strong>{item.eventoNome}</strong></p>
       <p>{item.localNome}</p>
+      {item.funcaoNome && <p data-testid="minha-funcao">Função: {item.funcaoNome}</p>}
       <p className="ajuda">
         {rotuloData(item.inicio, fuso)}, {hora(item.inicio)} às {hora(item.fim)}
         {mudaDeDia(item.inicio, item.fim, fuso) ? ' (dia seguinte)' : ''}

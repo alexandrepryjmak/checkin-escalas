@@ -53,6 +53,7 @@ export function Historico() {
                 <div className="item-texto">
                   <strong>{i.eventoNome}</strong>
                   <span>{i.localNome}</span>
+                  {i.funcaoNome && <span>Função: {i.funcaoNome}</span>}
                   <span className="ajuda">{rotuloData(i.inicio, carga.fuso)}, {hora(i.inicio)} às {hora(i.fim)}</span>
                 </div>
                 <div className="item-texto">

@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { usarAvisos, usarInstalacao, type EstadoAvisos } from '../../cliente/avisos'
+import { usarSessao } from '../../cliente/sessao'
 
-const CHAVE_DISPENSADO = 'avisos-cartao-dispensado'
+// chave nova na versão 2: quem dispensou o cartão antigo ainda vê o cartão novo (estado claro e aviso de teste)
+const CHAVE_DISPENSADO = 'avisos-cartao-v2-dispensado'
 
 export const TEXTO_ESTADO: Record<EstadoAvisos, string> = {
   carregando: 'Verificando os avisos neste aparelho.',
@@ -24,7 +26,7 @@ export function PassosIphone() {
   )
 }
 
-function InstrucoesDesbloquear() {
+export function InstrucoesDesbloquear() {
   return (
     <div className="aviso-localizacao">
       <p><strong>Android (Chrome):</strong> toque no cadeado ao lado do endereço, depois em Permissões, e ative Notificações.</p>
@@ -35,7 +37,7 @@ function InstrucoesDesbloquear() {
 
 /** Tela Instalar: instalar o app e ligar ou desligar os avisos. */
 export function Instalar() {
-  const { estado, ocupado, erro, ativar, desativar } = usarAvisos()
+  const { estado, ocupado, erro, resultadoTeste, ativar, desativar, testar } = usarAvisos()
   const { disponivel, instalar } = usarInstalacao()
   return (
     <>
@@ -51,10 +53,16 @@ export function Instalar() {
           </button>
         )}
         {estado === 'ativo' && (
-          <button type="button" className="botao" disabled={ocupado} onClick={() => void desativar()}>
-            Desativar avisos
-          </button>
+          <div className="acoes">
+            <button type="button" className="botao botao-primario" disabled={ocupado} onClick={() => void testar()}>
+              Enviar aviso de teste
+            </button>
+            <button type="button" className="botao" disabled={ocupado} onClick={() => void desativar()}>
+              Desativar avisos
+            </button>
+          </div>
         )}
+        {resultadoTeste && <p role="status" className="ok">{resultadoTeste}</p>}
         {erro && <p role="alert" className="erro">{erro}</p>}
       </section>
       {disponivel && (
@@ -71,9 +79,23 @@ export function Instalar() {
   )
 }
 
-/** Cartão de Início enquanto os avisos não estão ativos. Pode ser dispensado; o Perfil continua com o botão. */
+/** Rótulo curto do estado no cartão. */
+const ROTULO_CARTAO: Partial<Record<EstadoAvisos, string>> = {
+  ativo: 'Avisos ativos neste aparelho',
+  inativo: 'Avisos desligados',
+  negado: 'Bloqueados',
+  instalar_primeiro: 'Instale o app para receber avisos',
+}
+
+/**
+ * Cartão de avisos em Início (voluntário e Minhas escalas) e em Quem já chegou (gestão). Mostra um estado claro:
+ * ativos (com aviso de teste), desligados (com o botão) ou bloqueados (com o passo a passo). No iPhone fora do
+ * app instalado, primeiro o passo de instalar. Pode ser dispensado; o Perfil continua com tudo.
+ */
 export function CartaoAvisos() {
-  const { estado, ocupado, erro, ativar } = usarAvisos()
+  const { estado, ocupado, erro, resultadoTeste, ativar, testar } = usarAvisos()
+  const { vinculoAtivo } = usarSessao()
+  const recebeResumo = vinculoAtivo?.perfil === 'admin' || vinculoAtivo?.perfil === 'lider'
   const [dispensado, setDispensado] = useState(() => {
     try {
       return localStorage.getItem(CHAVE_DISPENSADO) === '1'
@@ -81,7 +103,7 @@ export function CartaoAvisos() {
       return false
     }
   })
-  if (dispensado || estado === 'carregando' || estado === 'ativo' || estado === 'sem_suporte') return null
+  if (dispensado || estado === 'carregando' || estado === 'sem_suporte') return null
 
   function dispensar() {
     try {
@@ -93,18 +115,30 @@ export function CartaoAvisos() {
   }
 
   return (
-    <section className="cartao" aria-labelledby="cartao-avisos" data-testid="cartao-avisos">
-      <h3 id="cartao-avisos">Receba um aviso quando sua escala estiver para começar</h3>
-      <p>{estado === 'negado' ? TEXTO_ESTADO.negado : 'Ative os avisos para o celular lembrar você pouco antes de a sua escala começar.'}</p>
+    <section className="cartao" aria-labelledby="cartao-avisos" data-testid="cartao-avisos" data-estado={estado}>
+      <h3 id="cartao-avisos">Avisos no celular</h3>
+      <p><strong>{ROTULO_CARTAO[estado]}</strong></p>
+      <p>
+        {recebeResumo
+          ? 'O celular lembra você das suas escalas e traz o resumo de quem já chegou no início de cada escala.'
+          : 'O celular lembra você da escala na véspera e pouco antes de começar, para você avisar a chegada.'}
+      </p>
+      {estado === 'instalar_primeiro' && <PassosIphone />}
+      {estado === 'negado' && <InstrucoesDesbloquear />}
       <div className="acoes">
         {estado === 'inativo' && (
           <button type="button" className="botao botao-primario" disabled={ocupado} onClick={() => void ativar()}>
             Ativar avisos
           </button>
         )}
-        {estado !== 'inativo' && <Link className="botao botao-primario" to="/instalar">{estado === 'negado' ? 'Ver como liberar' : 'Ver como instalar'}</Link>}
-        <button type="button" className="botao" onClick={dispensar}>Agora não</button>
+        {estado === 'ativo' && (
+          <button type="button" className="botao botao-primario" disabled={ocupado} onClick={() => void testar()}>
+            Enviar aviso de teste
+          </button>
+        )}
+        <button type="button" className="botao" onClick={dispensar}>{estado === 'ativo' ? 'Ocultar' : 'Agora não'}</button>
       </div>
+      {resultadoTeste && <p role="status" className="ok">{resultadoTeste}</p>}
       {erro && <p role="alert" className="erro">{erro}</p>}
     </section>
   )

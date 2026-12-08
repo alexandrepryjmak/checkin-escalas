@@ -1,4 +1,5 @@
 import { EmailJaCadastrado, MinisterioJaExiste, type ResultadoImportacao, type EntradaLog, type Local, type Ministerio, type NovaPessoa, type NovoLocal, type Pessoa } from '../shared/gestao'
+import { ErroAvisoTeste, INTERVALO_AVISO_TESTE_S, mensagemAguarde } from '../shared/avisoTesteApi'
 import { chaveDuplicidade, MSG_ESCALA_COMECOU, podeAlterarItem, type Evento, type ItemEscala, type ResultadoCriacao } from '../shared/escala'
 import { chaveMinisterio, MENSAGEM_ULTIMO_ADMIN, normalizarEmail, verificarUltimoAdmin } from '../shared/pessoas'
 import { REGRAS_PADRAO, type Regras } from '../shared/regras'
@@ -9,7 +10,14 @@ import type { ItemPresenca } from '../shared/painel'
 import { VERSAO_TERMO } from '../shared/termo'
 import { emailAdminValido, MSG_DONO_ADMIN, MSG_EMAIL_ADMIN, MSG_IGREJA_NAO_ENCONTRADA, validarNovaIgreja, type IgrejaPlataforma, type NovaIgreja, type NumerosIgreja } from '../shared/plataforma'
 import { registrarCheckin, type Banco, type EntradaCheckin } from '../servidor/checkin'
+import {
+  chaveNome, ministeriosLiderados, MSG_FUNCAO_EM_USO, MSG_LIDER_PERFIL, MSG_NIVEL_EM_USO, MSG_TIPO_EM_USO, MSG_UNIDADE_OCUPADA,
+  validarMovimento, validarNivel,
+  type Classificacao, type Funcao, type Lideranca, type Nivel, type NovaUnidade, type TipoClassificacao, type Unidade,
+} from '../shared/estrutura'
+import type { TotalMensal } from '../shared/indicadores'
 import type { Dados } from './dados'
+import { historicoInicial } from './historicoDemo'
 import { MODO_DEMO, type PerfilId } from './demo'
 
 // Pessoas e igreja inventadas. O estado mora no módulo: sobrevive à navegação dentro da página
@@ -47,19 +55,28 @@ type EstadoGestao = {
   registros: RegistroDemo[]
   /** Igrejas da plataforma, com os e-mails dos administradores só para contar pessoas (a tela do dono nunca os mostra). */
   igrejas: (IgrejaPlataforma & { admins: Set<string> })[]
+  niveis: Nivel[]
+  unidades: Unidade[]
+  liderancas: Lideranca[]
+  funcoes: Funcao[]
+  tipos: Record<TipoClassificacao, Classificacao[]>
+  /** Totais mensais sem nomes, como a limpeza guarda (0016). */
+  totais: TotalMensal[]
   proximo: number
 }
 
 function estadoInicial(): EstadoGestao {
-  return {
+  // histórico inventado até ontem (painel e relatórios), relativo ao relógio da página
+  const historico = historicoInicial(MODO_DEMO, new Date())
+  const estado: EstadoGestao = {
     locais: [
       { id: 'local-templo', nome: 'Templo principal', endereco: 'Rua Exemplo, 100', lat: -26.2433, lng: -48.6384, raioM: 100 },
       { id: 'local-ensaio', nome: 'Sala de ensaio', endereco: 'Rua Exemplo, 100, fundos', lat: -26.2434, lng: -48.6385, raioM: 60 },
     ],
     ministerios: [
-      { id: MINISTERIO_DEMO, nome: 'Louvor' },
-      { id: 'ministerio-recepcao', nome: 'Recepção' },
-      { id: 'ministerio-midia', nome: 'Mídia' },
+      { id: MINISTERIO_DEMO, nome: 'Louvor', unidadeId: 'unidade-musica' },
+      { id: 'ministerio-recepcao', nome: 'Recepção', unidadeId: 'unidade-acolhimento' },
+      { id: 'ministerio-midia', nome: 'Mídia', unidadeId: 'unidade-tecnica' },
     ],
     pessoas: [
       { id: 'vinculo-demo-ana', nome: 'Ana Souza', email: 'ana.souza@exemplo.com', perfil: 'admin', ativo: true, ministerioIds: [] },
@@ -75,8 +92,54 @@ function estadoInicial(): EstadoGestao {
     itens: [],
     registros: [],
     igrejas: [{ id: IGREJA_DEMO.id, nome: IGREJA_DEMO.nome, cidade: 'São Francisco do Sul', fuso: 'America/Sao_Paulo', ativa: true, admins: new Set() }],
+    // estrutura de exemplo em três níveis: Campus Centro > Culto > (Música, Técnica) e Campus Centro > Acolhimento
+    niveis: [
+      { id: 'nivel-campus', nome: 'Campus', ordem: 1 },
+      { id: 'nivel-area', nome: 'Área', ordem: 2 },
+      { id: 'nivel-departamento', nome: 'Departamento', ordem: 3 },
+    ],
+    unidades: [
+      { id: 'unidade-centro', nivelId: 'nivel-campus', paiId: null, nome: 'Campus Centro' },
+      { id: 'unidade-culto', nivelId: 'nivel-area', paiId: 'unidade-centro', nome: 'Culto' },
+      { id: 'unidade-acolhimento', nivelId: 'nivel-area', paiId: 'unidade-centro', nome: 'Acolhimento' },
+      { id: 'unidade-musica', nivelId: 'nivel-departamento', paiId: 'unidade-culto', nome: 'Música' },
+      { id: 'unidade-tecnica', nivelId: 'nivel-departamento', paiId: 'unidade-culto', nome: 'Técnica' },
+    ],
+    liderancas: [
+      { id: 'lideranca-ana-centro', unidadeId: 'unidade-centro', vinculoId: 'vinculo-demo-ana' },
+      { id: 'lideranca-bruno-musica', unidadeId: 'unidade-musica', vinculoId: 'vinculo-demo-bruno' },
+    ],
+    funcoes: [
+      { id: 'funcao-vocal', ministerioId: MINISTERIO_DEMO, nome: 'Vocal' },
+      { id: 'funcao-guitarra', ministerioId: MINISTERIO_DEMO, nome: 'Guitarra' },
+      { id: 'funcao-teclado', ministerioId: MINISTERIO_DEMO, nome: 'Teclado' },
+      { id: 'funcao-bateria', ministerioId: MINISTERIO_DEMO, nome: 'Bateria' },
+      { id: 'funcao-porta', ministerioId: 'ministerio-recepcao', nome: 'Porta principal' },
+      { id: 'funcao-acolhida', ministerioId: 'ministerio-recepcao', nome: 'Acolhida' },
+      { id: 'funcao-projecao', ministerioId: 'ministerio-midia', nome: 'Projeção' },
+      { id: 'funcao-som', ministerioId: 'ministerio-midia', nome: 'Som' },
+      { id: 'funcao-transmissao', ministerioId: 'ministerio-midia', nome: 'Transmissão' },
+    ],
+    tipos: {
+      evento: [
+        { id: 'tipo-evento-domingo', nome: 'Culto de domingo' },
+        { id: 'tipo-evento-quarta', nome: 'Culto de quarta' },
+        { id: 'tipo-evento-especial', nome: 'Evento especial' },
+      ],
+      escala: [
+        { id: 'tipo-escala-regular', nome: 'Regular' },
+        { id: 'tipo-escala-reforco', nome: 'Reforço' },
+        { id: 'tipo-escala-ensaio', nome: 'Ensaio' },
+      ],
+    },
+    totais: historico.totais,
     proximo: 1,
   }
+  estado.pessoas.push(...historico.pessoas)
+  estado.eventos.push(...historico.eventos)
+  estado.itens.push(...historico.itens)
+  estado.registros.push(...historico.registros)
+  return estado
 }
 
 let gestao = estadoInicial()
@@ -96,7 +159,7 @@ export function definirPerfilDemo(perfil: PerfilId): void {
 }
 
 /** Aparelhos de aviso da demonstração: endereço e a pessoa de demonstração dona dele agora. */
-let inscricoesPush = new Map<string, { chaves: { p256dh: string; auth: string }; dono: PerfilId }>()
+let inscricoesPush = new Map<string, { chaves: { p256dh: string; auth: string }; dono: PerfilId; ultimoTeste?: number }>()
 
 /** Dono atual de cada aparelho (para os testes conferirem que o endereço passa para quem entrou por último). */
 export function inscricoesPushDemo(): { endpoint: string; dono: PerfilId }[] {
@@ -116,6 +179,19 @@ const copiaRegras = (r: Regras): Regras => ({ ...r, localExatoPara: [...r.localE
 /** Mesma recusa do gatilho do banco: a igreja não fica sem administrador ativo. */
 function exigirOutroAdmin(id: string, perfil: Perfil, ativo: boolean): void {
   if (verificarUltimoAdmin(gestao.pessoas, id, { perfil, ativo })) throw new Error(MENSAGEM_ULTIMO_ADMIN)
+}
+
+/**
+ * Como o gatilho vinculos_apagar_liderancas (0015): quem fica inativo ou sem perfil líder ou administrador
+ * perde as lideranças de unidade, com uma linha no Registro por unidade.
+ */
+function apagarLiderancasSemPerfil(p: Pessoa): void {
+  if (p.ativo && (p.perfil === 'lider' || p.perfil === 'admin')) return
+  for (const l of gestao.liderancas.filter((x) => x.vinculoId === p.id)) {
+    const unidade = gestao.unidades.find((u) => u.id === l.unidadeId)?.nome ?? ''
+    gestao.log.push({ id: novoId('log'), em: new Date().toISOString(), quem: PESSOAS_DEMO[perfilAtual].nome, acao: 'Líder de unidade removido (perfil ou pessoa desativada)', alvo: `${p.nome}, ${unidade}` })
+  }
+  gestao.liderancas = gestao.liderancas.filter((x) => x.vinculoId !== p.id)
 }
 
 /** Ministério de outra igreja ou inexistente é recusado, como em salvar_pessoa. */
@@ -142,12 +218,57 @@ function recusarDono(email: string): void {
 const paraIgreja = ({ id, nome, cidade, fuso, ativa }: IgrejaPlataforma): IgrejaPlataforma => ({ id, nome, cidade, fuso, ativa })
 const porNome = (a: { nome: string }, b: { nome: string }) => a.nome.localeCompare(b.nome, 'pt-BR')
 
-/** Ministérios que o perfil atual gerencia: todos para o administrador, só o do líder para o líder. */
+/**
+ * Escopo do líder de demonstração, como checkin.lidero (0015): o vínculo precisa estar ativo e com perfil
+ * líder agora; valem o ministério que ele lidera diretamente e os que estão abaixo das unidades que ele lidera.
+ * Na demonstração, a liderança direta continua sendo só o Louvor (como na versão 1): o Bruno ligado a outro
+ * ministério em Pessoas serve nele como voluntário (cenário dos testes de Quem já chegou).
+ */
+function ministeriosDoLiderDemo(): string[] {
+  const vinculoId = `vinculo-${PESSOAS_DEMO.lider.id}`
+  const pessoa = gestao.pessoas.find((p) => p.id === vinculoId)
+  if (!pessoa || !pessoa.ativo || pessoa.perfil !== 'lider') return []
+  return ministeriosLiderados({
+    diretos: pessoa.ministerioIds.filter((m) => m === MINISTERIO_DEMO),
+    unidades: gestao.liderancas.filter((l) => l.vinculoId === vinculoId).map((l) => l.unidadeId),
+    todasUnidades: gestao.unidades,
+    ministerios: gestao.ministerios,
+  })
+}
+
+/** Ministérios que o perfil atual gerencia: todos para o administrador, os do escopo do líder para o líder. */
 function ministeriosGeridos(): string[] | 'todos' {
   if (perfilAtual === 'admin') return 'todos'
-  if (perfilAtual === 'lider') return [MINISTERIO_DEMO]
+  if (perfilAtual === 'lider') return ministeriosDoLiderDemo()
   return []
 }
+
+/** Leitura da estrutura e dos tipos, como as políticas de 0015: admin, líder e consulta. */
+const leGestao = () => perfilAtual === 'admin' || perfilAtual === 'lider' || perfilAtual === 'consulta'
+
+function exigirAdmin(): void {
+  if (perfilAtual !== 'admin') throw new Error(SEM_PERMISSAO)
+}
+
+/** Como exigirLinha no Supabase: alterar ou excluir o que não existe (ou não se pode ver) avisa sem permissão. */
+function exigirExistente(lista: { id: string }[], id: string): void {
+  if (!lista.some((x) => x.id === id)) throw new Error(SEM_PERMISSAO)
+}
+
+/** Nome repetido sem diferenciar caixa nem espaços das pontas, como os índices únicos do banco. */
+const nomeRepetido = (lista: { id: string; nome: string }[], nome: string, ignorarId?: string) =>
+  lista.some((x) => x.id !== ignorarId && chaveNome(x.nome) === chaveNome(nome))
+
+/** Como validar_unidade e as chaves de unidades (0015). */
+function conferirUnidade(id: string | null, u: NovaUnidade): void {
+  if (!gestao.niveis.some((n) => n.id === u.nivelId)) throw new Error('O nível escolhido não existe nesta igreja.')
+  const erro = validarMovimento(gestao.unidades, id, u.paiId)
+  if (erro) throw new Error(erro)
+  const irmas = gestao.unidades.filter((x) => x.paiId === u.paiId)
+  if (nomeRepetido(irmas, u.nome, id ?? undefined)) throw new Error('Já existe uma unidade com este nome no mesmo lugar da estrutura.')
+}
+
+const copiaUnidade = (u: Unidade): Unidade => ({ ...u })
 
 function geroMinisterio(id: string): boolean {
   const g = ministeriosGeridos()
@@ -209,6 +330,7 @@ function paraMinha(i: ItemDemo): MinhaEscala {
     id: i.id,
     eventoNome: gestao.eventos.find((e) => e.id === i.eventoId)?.nome ?? '',
     localNome: gestao.locais.find((l) => l.id === i.localId)?.nome ?? '',
+    funcaoNome: i.funcaoId ? gestao.funcoes.find((f) => f.id === i.funcaoId)?.nome ?? null : null,
     inicio: new Date(i.inicio), fim: new Date(i.fim), entrada: i.entrada, saida: i.saida,
     entradaEm: ultimo('entrada'), saidaEm: ultimo('saida'),
   }
@@ -265,6 +387,7 @@ export const dadosDemo: Dados = {
       email: pessoa.email,
       perfil: pessoa.perfil,
       ministerioIds: pessoa.perfil === 'voluntario' || pessoa.perfil === 'lider' ? [MINISTERIO_DEMO] : [],
+      ministeriosLiderados: pessoa.perfil === 'lider' ? ministeriosDoLiderDemo() : [],
     }
     return { vinculos: [vinculo], dono: false }
   },
@@ -282,6 +405,18 @@ export const dadosDemo: Dados = {
   },
   async removerInscricaoPush(endpoint) {
     if (inscricoesPush.get(endpoint)?.dono === perfilAtual) inscricoesPush.delete(endpoint)
+  },
+  async enviarAvisoTeste() {
+    // demonstração: não há serviço de push; conta os aparelhos de quem está no perfil atual e respeita o
+    // mesmo intervalo do servidor (a marca fica nos aparelhos; sem aparelho, liberado)
+    const meus = [...inscricoesPush.values()].filter((i) => i.dono === perfilAtual)
+    const ultimo = Math.max(...meus.map((i) => i.ultimoTeste ?? -Infinity))
+    const agora = Date.now()
+    if (Number.isFinite(ultimo) && agora < ultimo + INTERVALO_AVISO_TESTE_S * 1000) {
+      throw new ErroAvisoTeste(mensagemAguarde(Math.ceil((ultimo + INTERVALO_AVISO_TESTE_S * 1000 - agora) / 1000)))
+    }
+    for (const i of meus) i.ultimoTeste = agora
+    return meus.length
   },
   async lerAceiteTermo(igrejaId) {
     const em = aceitesVigentes.get(igrejaId)
@@ -328,13 +463,137 @@ export const dadosDemo: Dados = {
   },
   async criarMinisterio(_igrejaId, nome) {
     if (gestao.ministerios.some((m) => chaveMinisterio(m.nome) === chaveMinisterio(nome))) throw new MinisterioJaExiste()
-    const novo: Ministerio = { id: novoId('ministerio'), nome: nome.trim() }
+    const novo: Ministerio = { id: novoId('ministerio'), nome: nome.trim(), unidadeId: null }
     gestao.ministerios.push(novo)
     return { ...novo }
   },
   async renomearMinisterio(id, nome) {
     if (gestao.ministerios.some((m) => m.id !== id && chaveMinisterio(m.nome) === chaveMinisterio(nome))) throw new MinisterioJaExiste()
-    gestao.ministerios = gestao.ministerios.map((m) => (m.id === id ? { id, nome: nome.trim() } : m))
+    gestao.ministerios = gestao.ministerios.map((m) => (m.id === id ? { ...m, nome: nome.trim() } : m))
+  },
+
+  async definirUnidadeDoMinisterio(ministerioId, unidadeId) {
+    exigirAdmin()
+    if (unidadeId !== null && !gestao.unidades.some((u) => u.id === unidadeId)) throw new Error('A unidade escolhida não existe nesta igreja.')
+    if (!gestao.ministerios.some((m) => m.id === ministerioId)) throw new Error(SEM_PERMISSAO)
+    gestao.ministerios = gestao.ministerios.map((m) => (m.id === ministerioId ? { ...m, unidadeId } : m))
+  },
+
+  async listarEstrutura() {
+    if (!leGestao()) return { niveis: [], unidades: [], liderancas: [] }
+    return {
+      niveis: [...gestao.niveis].sort((a, b) => a.ordem - b.ordem).map((n) => ({ ...n })),
+      unidades: [...gestao.unidades].sort(porNome).map(copiaUnidade),
+      liderancas: gestao.liderancas.map((l) => ({ ...l })),
+    }
+  },
+  async criarNivel(_igrejaId, nivel) {
+    exigirAdmin()
+    const erros = validarNivel(gestao.niveis, null, nivel)
+    if (erros.length > 0) throw new Error(erros[0])
+    const novo: Nivel = { id: novoId('nivel'), nome: nivel.nome.trim(), ordem: nivel.ordem }
+    gestao.niveis.push(novo)
+    return { ...novo }
+  },
+  async atualizarNivel(id, nivel) {
+    exigirAdmin()
+    const erros = validarNivel(gestao.niveis, id, nivel)
+    if (erros.length > 0) throw new Error(erros[0])
+    gestao.niveis = gestao.niveis.map((n) => (n.id === id ? { id, nome: nivel.nome.trim(), ordem: nivel.ordem } : n))
+  },
+  async excluirNivel(id) {
+    exigirAdmin()
+    exigirExistente(gestao.niveis, id)
+    if (gestao.unidades.some((u) => u.nivelId === id)) throw new Error(MSG_NIVEL_EM_USO)
+    gestao.niveis = gestao.niveis.filter((n) => n.id !== id)
+  },
+  async criarUnidade(_igrejaId, unidade) {
+    exigirAdmin()
+    conferirUnidade(null, unidade)
+    const nova: Unidade = { id: novoId('unidade'), nivelId: unidade.nivelId, paiId: unidade.paiId, nome: unidade.nome.trim() }
+    gestao.unidades.push(nova)
+    return copiaUnidade(nova)
+  },
+  async atualizarUnidade(id, unidade) {
+    exigirAdmin()
+    if (!gestao.unidades.some((u) => u.id === id)) throw new Error(SEM_PERMISSAO)
+    conferirUnidade(id, unidade)
+    gestao.unidades = gestao.unidades.map((u) => (u.id === id ? { id, nivelId: unidade.nivelId, paiId: unidade.paiId, nome: unidade.nome.trim() } : u))
+  },
+  async excluirUnidade(id) {
+    exigirAdmin()
+    exigirExistente(gestao.unidades, id)
+    if (gestao.unidades.some((u) => u.paiId === id) || gestao.ministerios.some((m) => m.unidadeId === id)) throw new Error(MSG_UNIDADE_OCUPADA)
+    gestao.unidades = gestao.unidades.filter((u) => u.id !== id)
+    gestao.liderancas = gestao.liderancas.filter((l) => l.unidadeId !== id)
+  },
+  async adicionarLideranca(_igrejaId, unidadeId, vinculoId) {
+    exigirAdmin()
+    const pessoa = gestao.pessoas.find((p) => p.id === vinculoId)
+    if (!pessoa || !gestao.unidades.some((u) => u.id === unidadeId)) throw new Error(SEM_PERMISSAO)
+    if (!pessoa.ativo || (pessoa.perfil !== 'lider' && pessoa.perfil !== 'admin')) throw new Error(MSG_LIDER_PERFIL)
+    if (gestao.liderancas.some((l) => l.unidadeId === unidadeId && l.vinculoId === vinculoId)) throw new Error('Esta pessoa já lidera esta unidade.')
+    const nova: Lideranca = { id: novoId('lideranca'), unidadeId, vinculoId }
+    gestao.liderancas.push(nova)
+    return { ...nova }
+  },
+  async removerLideranca(id) {
+    exigirAdmin()
+    exigirExistente(gestao.liderancas, id)
+    gestao.liderancas = gestao.liderancas.filter((l) => l.id !== id)
+  },
+
+  async listarFuncoes() {
+    // como funcoes_ler: gestão lê todas; voluntário só a dos próprios itens
+    const minhas = new Set(gestao.itens.filter((i) => i.vinculoId === `vinculo-${PESSOAS_DEMO[perfilAtual].id}`).map((i) => i.funcaoId))
+    return [...gestao.funcoes]
+      .filter((f) => leGestao() || minhas.has(f.id))
+      .sort(porNome)
+      .map((f) => ({ ...f }))
+  },
+  async criarFuncao(_igrejaId, ministerioId, nome) {
+    if (!geroMinisterio(ministerioId) || !gestao.ministerios.some((m) => m.id === ministerioId)) throw new Error(SEM_PERMISSAO)
+    if (nomeRepetido(gestao.funcoes.filter((f) => f.ministerioId === ministerioId), nome)) throw new Error('Este ministério já tem uma função com este nome.')
+    const nova: Funcao = { id: novoId('funcao'), ministerioId, nome: nome.trim() }
+    gestao.funcoes.push(nova)
+    return { ...nova }
+  },
+  async renomearFuncao(id, nome) {
+    const atual = gestao.funcoes.find((f) => f.id === id)
+    if (!atual || !geroMinisterio(atual.ministerioId)) throw new Error(SEM_PERMISSAO)
+    if (nomeRepetido(gestao.funcoes.filter((f) => f.ministerioId === atual.ministerioId), nome, id)) throw new Error('Este ministério já tem uma função com este nome.')
+    gestao.funcoes = gestao.funcoes.map((f) => (f.id === id ? { ...f, nome: nome.trim() } : f))
+  },
+  async excluirFuncao(id) {
+    const atual = gestao.funcoes.find((f) => f.id === id)
+    if (!atual || !geroMinisterio(atual.ministerioId)) throw new Error(SEM_PERMISSAO)
+    if (gestao.itens.some((i) => i.funcaoId === id)) throw new Error(MSG_FUNCAO_EM_USO)
+    gestao.funcoes = gestao.funcoes.filter((f) => f.id !== id)
+  },
+
+  async listarTipos(_igrejaId, tipo) {
+    if (!leGestao()) return []
+    return [...gestao.tipos[tipo]].sort(porNome).map((t) => ({ ...t }))
+  },
+  async criarTipo(_igrejaId, tipo, nome) {
+    exigirAdmin()
+    if (nomeRepetido(gestao.tipos[tipo], nome)) throw new Error('Já existe um tipo com este nome.')
+    const novo: Classificacao = { id: novoId(`tipo-${tipo}`), nome: nome.trim() }
+    gestao.tipos[tipo].push(novo)
+    return { ...novo }
+  },
+  async renomearTipo(tipo, id, nome) {
+    exigirAdmin()
+    exigirExistente(gestao.tipos[tipo], id)
+    if (nomeRepetido(gestao.tipos[tipo], nome, id)) throw new Error('Já existe um tipo com este nome.')
+    gestao.tipos[tipo] = gestao.tipos[tipo].map((t) => (t.id === id ? { id, nome: nome.trim() } : t))
+  },
+  async excluirTipo(tipo, id) {
+    exigirAdmin()
+    exigirExistente(gestao.tipos[tipo], id)
+    const emUso = tipo === 'evento' ? gestao.eventos.some((e) => e.tipoEventoId === id) : gestao.itens.some((i) => i.tipoEscalaId === id)
+    if (emUso) throw new Error(MSG_TIPO_EM_USO)
+    gestao.tipos[tipo] = gestao.tipos[tipo].filter((t) => t.id !== id)
   },
 
   async listarPessoas() {
@@ -354,11 +613,15 @@ export const dadosDemo: Dados = {
     gestao.pessoas = gestao.pessoas.map((p) =>
       p.id === id ? { id, ...pessoa, email: normalizarEmail(pessoa.email), ministerioIds: [...pessoa.ministerioIds] } : p,
     )
+    const atualizada = gestao.pessoas.find((p) => p.id === id)
+    if (atualizada) apagarLiderancasSemPerfil(atualizada)
   },
   async desativarPessoa(id) {
     const atual = gestao.pessoas.find((p) => p.id === id)
     if (atual) exigirOutroAdmin(id, atual.perfil, false)
     gestao.pessoas = gestao.pessoas.map((p) => (p.id === id ? { ...p, ativo: false } : p))
+    const desativada = gestao.pessoas.find((p) => p.id === id)
+    if (desativada) apagarLiderancasSemPerfil(desativada)
   },
   async importarPessoas(_igrejaId, linhas): Promise<ResultadoImportacao> {
     // espelha a função importar_pessoas do banco: tudo ou nada, ministérios só para quem entra
@@ -407,15 +670,22 @@ export const dadosDemo: Dados = {
     if (perfilAtual === 'voluntario' || perfilAtual === 'dono') return []
     return gestao.eventos.map((e) => ({ ...e }))
   },
-  async criarEvento(_igrejaId, nome) {
+  async criarEvento(_igrejaId, nome, tipoEventoId = null) {
     if (perfilAtual !== 'admin' && perfilAtual !== 'lider') throw new Error(SEM_PERMISSAO)
-    const novo: Evento = { id: novoId('evento'), nome: nome.trim(), repeteSemanal: false }
+    if (tipoEventoId !== null && !gestao.tipos.evento.some((t) => t.id === tipoEventoId)) throw new Error('O tipo de evento escolhido não existe nesta igreja.')
+    const novo: Evento = { id: novoId('evento'), nome: nome.trim(), repeteSemanal: false, tipoEventoId }
     gestao.eventos.push(novo)
     return { ...novo }
   },
   async renomearEvento(id, nome) {
     if (perfilAtual !== 'admin') throw new Error(SEM_PERMISSAO)
     gestao.eventos = gestao.eventos.map((e) => (e.id === id ? { ...e, nome: nome.trim() } : e))
+  },
+  async definirTipoDoEvento(id, tipoEventoId) {
+    if (perfilAtual !== 'admin') throw new Error(SEM_PERMISSAO)
+    if (!gestao.eventos.some((e) => e.id === id)) throw new Error(SEM_PERMISSAO)
+    if (tipoEventoId !== null && !gestao.tipos.evento.some((t) => t.id === tipoEventoId)) throw new Error('O tipo de evento escolhido não existe nesta igreja.')
+    gestao.eventos = gestao.eventos.map((e) => (e.id === id ? { ...e, tipoEventoId } : e))
   },
   async excluirEvento(id) {
     if (perfilAtual !== 'admin') throw new Error(SEM_PERMISSAO)
@@ -438,6 +708,9 @@ export const dadosDemo: Dados = {
       const pessoa = gestao.pessoas.find((p) => p.id === i.vinculoId)
       if (!pessoa || !pessoa.ministerioIds.includes(i.ministerioId)) throw new Error(SEM_PERMISSAO)
       if (!gestao.eventos.some((e) => e.id === i.eventoId) || !gestao.locais.some((l) => l.id === i.localId)) throw new Error('Evento ou local inexistente')
+      // como as chaves de 0015: a função é do mesmo ministério do item e o tipo de escala existe
+      if (i.funcaoId && !gestao.funcoes.some((f) => f.id === i.funcaoId && f.ministerioId === i.ministerioId)) throw new Error('A função escolhida não é deste ministério.')
+      if (i.tipoEscalaId && !gestao.tipos.escala.some((t) => t.id === i.tipoEscalaId)) throw new Error('O tipo de escala escolhido não existe nesta igreja.')
     }
     const vistos = new Set(gestao.itens.map(chaveDuplicidade))
     let criados = 0
@@ -449,7 +722,10 @@ export const dadosDemo: Dados = {
         continue
       }
       vistos.add(chave)
-      gestao.itens.push({ id: novoId('item'), ...i, inicio: new Date(i.inicio), fim: new Date(i.fim), entrada: 'aguardando', saida: 'aguardando' })
+      gestao.itens.push({
+        id: novoId('item'), ...i, funcaoId: i.funcaoId ?? null, tipoEscalaId: i.tipoEscalaId ?? null,
+        inicio: new Date(i.inicio), fim: new Date(i.fim), entrada: 'aguardando', saida: 'aguardando',
+      })
       criados++
     }
     if (criados > 0) avisarItens()
@@ -472,6 +748,18 @@ export const dadosDemo: Dados = {
       .sort((a, b) => a.inicio.getTime() - b.inicio.getTime())
       .map((i) => paraPresenca(i, comRegistros))
     return { fuso: 'America/Sao_Paulo', regras: copiaRegras(gestao.regras), itens }
+  },
+  async listarTotaisMensais(_igrejaId, deMes, ateMes, opcoes) {
+    // como a política totais_mensais_ler: admin e consulta leem tudo; líder, o escopo; os demais, nada
+    let totais: TotalMensal[]
+    if (perfilAtual === 'admin' || perfilAtual === 'consulta') totais = gestao.totais
+    else if (perfilAtual === 'lider') totais = gestao.totais.filter((t) => t.ministerioId !== null && geroMinisterio(t.ministerioId))
+    else totais = []
+    const ids = opcoes?.ministerioIds
+    return totais
+      .filter((t) => t.mes >= deMes && t.mes <= ateMes)
+      .filter((t) => !ids || (t.ministerioId !== null && ids.includes(t.ministerioId)))
+      .map((t) => ({ ...t }))
   },
   assinarItens(igrejaId, aoMudar) {
     const ouvinte = { igrejaId, aoMudar }

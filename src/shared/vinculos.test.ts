@@ -5,7 +5,7 @@ import type { Vinculo } from './tipos'
 
 const v = (igrejaId: string): Vinculo => ({
   id: `v-${igrejaId}`, igrejaId, igrejaNome: igrejaId, nome: 'Bruno Lima',
-  email: 'bruno.lima@exemplo.com', perfil: 'voluntario', ministerioIds: [],
+  email: 'bruno.lima@exemplo.com', perfil: 'voluntario', ministerioIds: [], ministeriosLiderados: [],
 })
 
 describe('escolherVinculo', () => {

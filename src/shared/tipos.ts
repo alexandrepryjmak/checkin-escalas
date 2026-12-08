@@ -15,4 +15,9 @@ export type Vinculo = {
   email: string
   perfil: Perfil
   ministerioIds: string[]
+  /**
+   * Ministérios que a pessoa lidera (perfil líder): os ligados diretamente e os que estão abaixo das unidades
+   * que ela lidera (checkin.ministerios_que_lidero). Vazio para os demais perfis. O banco decide de verdade.
+   */
+  ministeriosLiderados: string[]
 }

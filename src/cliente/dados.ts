@@ -8,6 +8,8 @@ import type { OpcoesPresenca, PresencaPeriodo } from '../shared/painel'
 import type { Leitura } from './localizacao'
 import type { IgrejaPlataforma, NovaIgreja, NumerosIgreja } from '../shared/plataforma'
 import type { Vinculo } from '../shared/tipos'
+import type { OpcoesTotais, TotalMensal } from '../shared/indicadores'
+import type { Classificacao, Estrutura, Funcao, Lideranca, Nivel, NovaUnidade, NovoNivel, TipoClassificacao, Unidade } from '../shared/estrutura'
 import { MODO_DEMO } from './demo'
 import { dadosDemo } from './dadosDemo'
 import { dadosSupabase } from './dadosSupabase'
@@ -43,6 +45,8 @@ export interface Dados {
   salvarInscricaoPush(endpoint: string, chaves: { p256dh: string; auth: string }): Promise<void>
   /** Remove só o aparelho da própria pessoa. */
   removerInscricaoPush(endpoint: string): Promise<void>
+  /** Manda um aviso de teste aos aparelhos de quem está logado; devolve quantos receberam. */
+  enviarAvisoTeste(): Promise<number>
 
   // ---- Configurações da igreja (só o administrador; o banco também recusa os demais) ----
   listarLocais(igrejaId: string): Promise<Local[]>
@@ -55,6 +59,37 @@ export interface Dados {
   /** Lança MinisterioJaExiste quando o nome já existe na igreja. */
   criarMinisterio(igrejaId: string, nome: string): Promise<Ministerio>
   renomearMinisterio(id: string, nome: string): Promise<void>
+  /** Liga o ministério a uma unidade da estrutura, ou desliga (nulo). Só o administrador. */
+  definirUnidadeDoMinisterio(ministerioId: string, unidadeId: string | null): Promise<void>
+
+  // ---- Estrutura ministerial (leitura: admin, líder, consulta; escrita: só o administrador) ----
+  listarEstrutura(igrejaId: string): Promise<Estrutura>
+  /** Nome e ordem únicos na igreja: falha com mensagem clara. */
+  criarNivel(igrejaId: string, nivel: NovoNivel): Promise<Nivel>
+  atualizarNivel(id: string, nivel: NovoNivel): Promise<void>
+  /** Recusado quando o nível tem unidades. */
+  excluirNivel(id: string): Promise<void>
+  /** Recusa ciclo e unidade acima de outra igreja, com mensagem clara. */
+  criarUnidade(igrejaId: string, unidade: NovaUnidade): Promise<Unidade>
+  atualizarUnidade(id: string, unidade: NovaUnidade): Promise<void>
+  /** Recusado quando há unidades ou ministérios abaixo; as lideranças da unidade saem junto. */
+  excluirUnidade(id: string): Promise<void>
+  /** Só vínculo ativo com perfil líder ou administrador. */
+  adicionarLideranca(igrejaId: string, unidadeId: string, vinculoId: string): Promise<Lideranca>
+  removerLideranca(id: string): Promise<void>
+
+  // ---- Funções (por ministério: admin e líder do ministério) e tipos (só admin) ----
+  listarFuncoes(igrejaId: string): Promise<Funcao[]>
+  criarFuncao(igrejaId: string, ministerioId: string, nome: string): Promise<Funcao>
+  renomearFuncao(id: string, nome: string): Promise<void>
+  /** Recusado quando a função já está em escalas. */
+  excluirFuncao(id: string): Promise<void>
+  /** Tipos de evento ou de escala da igreja, pelo nome. */
+  listarTipos(igrejaId: string, tipo: TipoClassificacao): Promise<Classificacao[]>
+  criarTipo(igrejaId: string, tipo: TipoClassificacao, nome: string): Promise<Classificacao>
+  renomearTipo(tipo: TipoClassificacao, id: string, nome: string): Promise<void>
+  /** Recusado quando o tipo já está em uso. */
+  excluirTipo(tipo: TipoClassificacao, id: string): Promise<void>
 
   listarPessoas(igrejaId: string): Promise<Pessoa[]>
   /** Lança EmailJaCadastrado quando o e-mail já existe na igreja. */
@@ -76,10 +111,12 @@ export interface Dados {
   /** Fuso horário da igreja (nome IANA). */
   lerFuso(igrejaId: string): Promise<string>
   listarEventos(igrejaId: string): Promise<Evento[]>
-  /** Administrador e líder criam. */
-  criarEvento(igrejaId: string, nome: string): Promise<Evento>
+  /** Administrador e líder criam; o tipo de evento é opcional. */
+  criarEvento(igrejaId: string, nome: string, tipoEventoId?: string | null): Promise<Evento>
   /** Só o administrador. */
   renomearEvento(id: string, nome: string): Promise<void>
+  /** Só o administrador: põe, troca ou tira (nulo) o tipo de um evento que já existe. */
+  definirTipoDoEvento(id: string, tipoEventoId: string | null): Promise<void>
   /** Só o administrador; apaga também as escalas do evento. */
   excluirEvento(id: string): Promise<void>
   /** Itens que ainda não terminaram em `desde` (fim >= desde), do mais cedo ao mais tarde. */
@@ -95,6 +132,12 @@ export interface Dados {
    * não chegou vem nula quando o banco não deixa o perfil ver. Nunca há coordenadas. Com `ministerioIds`, a consulta já pede só esses ministérios. Pagina em vez de cortar.
    */
   listarPresenca(igrejaId: string, de: Date, ate: Date, opcoes?: OpcoesPresenca): Promise<PresencaPeriodo>
+  /**
+   * Totais mensais que a limpeza guardou (0016), sem nomes de pessoas, com mês ('YYYY-MM-01') entre `deMes` e
+   * `ateMes`, inclusive. Admin e consulta: a igreja toda; líder: os ministérios do escopo (o banco filtra).
+   * Com `ministerioIds`, só esses (lista vazia: nada). Pagina em vez de cortar.
+   */
+  listarTotaisMensais(igrejaId: string, deMes: string, ateMes: string, opcoes?: OpcoesTotais): Promise<TotalMensal[]>
   /** Avisa quando algum item de escala da igreja muda (tempo real). Devolve a função que cancela a assinatura. */
   assinarItens(igrejaId: string, aoMudar: () => void): () => void
 

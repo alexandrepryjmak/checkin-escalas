@@ -21,14 +21,14 @@ export function Escalas() {
   }, [dados, igrejaId])
 
   if (!igrejaId || !vinculoAtivo) return <Navigate to="/" replace />
-  return <TelaEscalas igrejaId={igrejaId} admin={perfil === 'admin'} ministerioIdsDoLider={vinculoAtivo.ministerioIds} />
+  return <TelaEscalas igrejaId={igrejaId} admin={perfil === 'admin'} ministerioIdsDoLider={vinculoAtivo.ministeriosLiderados} />
 }
 
 function TelaEscalas({ igrejaId, admin, ministerioIdsDoLider }: { igrejaId: string; admin: boolean; ministerioIdsDoLider: string[] }) {
   const dados = usarDados()
   const carga = usarCarga(async () => {
     const agora = new Date()
-    const [fuso, eventos, locais, ministerios, pessoas, regras, itens] = await Promise.all([
+    const [fuso, eventos, locais, ministerios, pessoas, regras, itens, funcoes, tiposEvento, tiposEscala] = await Promise.all([
       dados.lerFuso(igrejaId),
       dados.listarEventos(igrejaId),
       dados.listarLocais(igrejaId),
@@ -36,8 +36,11 @@ function TelaEscalas({ igrejaId, admin, ministerioIdsDoLider }: { igrejaId: stri
       dados.listarPessoas(igrejaId),
       dados.lerRegras(igrejaId),
       dados.listarItensEscala(igrejaId, agora),
+      dados.listarFuncoes(igrejaId),
+      dados.listarTipos(igrejaId, 'evento'),
+      dados.listarTipos(igrejaId, 'escala'),
     ])
-    return { fuso, eventos, locais, ministerios, pessoas, regras, itens }
+    return { fuso, eventos, locais, ministerios, pessoas, regras, itens, funcoes, tiposEvento, tiposEscala }
   }, `escalas:${igrejaId}`)
   const [erro, setErro] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
@@ -85,6 +88,14 @@ function TelaEscalas({ igrejaId, admin, ministerioIdsDoLider }: { igrejaId: stri
     }, () => setEditandoEvento(null))
   }
 
+  function definirTipo(ev: Evento, tipoEventoId: string) {
+    const tipo = c!.tiposEvento.find((t) => t.id === tipoEventoId)
+    void executar(async () => {
+      await dados.definirTipoDoEvento(ev.id, tipo ? tipo.id : null)
+      return ['Tipo do evento alterado', `${ev.nome}, ${tipo ? tipo.nome : 'sem tipo'}`]
+    })
+  }
+
   function excluir(ev: Evento) {
     // quem decide é o banco: ele olha também os itens passados que esta tela nunca carregou
     setExcluindoEvento(null)
@@ -105,6 +116,9 @@ function TelaEscalas({ igrejaId, admin, ministerioIdsDoLider }: { igrejaId: stri
         locais={c.locais}
         ministerios={ministeriosGeridos}
         pessoas={c.pessoas}
+        funcoes={c.funcoes}
+        tiposEvento={c.tiposEvento}
+        tiposEscala={c.tiposEscala}
         onSalvo={carga.recarregar}
       />
       <h3>Próximas escalas</h3>
@@ -114,6 +128,7 @@ function TelaEscalas({ igrejaId, admin, ministerioIdsDoLider }: { igrejaId: stri
         locais={c.locais}
         ministerios={c.ministerios}
         pessoas={c.pessoas}
+        funcoes={c.funcoes}
         fuso={c.fuso}
         podeGerir={podeGerir}
         onRemover={remover}
@@ -139,6 +154,17 @@ function TelaEscalas({ igrejaId, admin, ministerioIdsDoLider }: { igrejaId: stri
                 ) : (
                   <>
                     <strong className="item-texto">{ev.nome}</strong>
+                    {c.tiposEvento.length > 0 && (
+                      <label className="campo">
+                        Tipo de {ev.nome}
+                        <select value={ev.tipoEventoId ?? ''} disabled={ocupado} onChange={(e) => definirTipo(ev, e.target.value)}>
+                          <option value="">Sem tipo</option>
+                          {c.tiposEvento.map((t) => (
+                            <option key={t.id} value={t.id}>{t.nome}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                     <div className="item-acoes">
                       <button type="button" className="botao" onClick={() => { setErro(null); setEditandoEvento({ id: ev.id, nome: ev.nome }) }}>Renomear evento {ev.nome}</button>
                       {excluindoEvento === ev.id ? (

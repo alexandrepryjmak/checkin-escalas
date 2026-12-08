@@ -19,11 +19,11 @@ async function planilhaDeTeste(linhas: unknown[][]): Promise<Buffer> {
   return Buffer.from((await wb.xlsx.writeBuffer()) as ArrayBuffer)
 }
 
-test('a área de Configurações tem as seis seções', async ({ page }) => {
+test('a área de Configurações tem as oito seções', async ({ page }) => {
   await abrirConfig(page, 'Locais')
   await expect(page.getByRole('heading', { name: 'Configurações' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Configurações' }).getByRole('link')).toHaveText([
-    'Locais', 'Ministérios', 'Pessoas', 'Regras de chegada', 'Guarda de dados', 'Registro',
+    'Locais', 'Ministérios', 'Estrutura', 'Tipos', 'Pessoas', 'Regras de chegada', 'Guarda de dados', 'Registro',
   ])
 })
 
@@ -238,4 +238,19 @@ test('a tela de locais cabe na largura do celular e na do computador', async ({ 
     const sobra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(sobra).toBeLessThanOrEqual(0)
   }
+})
+
+test('regras: hora do lembrete da véspera começa em 18, salva 20 e recusa 24', async ({ page }) => {
+  await abrirConfig(page, 'Regras de chegada')
+  const campo = page.getByLabel('Hora do lembrete da véspera (0 a 23)')
+  await expect(campo).toHaveValue('18')
+  await campo.fill('24')
+  await expect(page.getByRole('alert')).toContainText('A hora do lembrete da véspera deve ser um número inteiro de 0 a 23.')
+  await expect(page.getByRole('button', { name: 'Salvar regras' })).toBeDisabled()
+  await campo.fill('20')
+  await page.getByRole('button', { name: 'Salvar regras' }).click()
+  await expect(page.getByRole('status')).toContainText('Regras salvas')
+  await irPara(page, 'Guarda de dados')
+  await irPara(page, 'Regras de chegada')
+  await expect(page.getByLabel('Hora do lembrete da véspera (0 a 23)')).toHaveValue('20')
 })

@@ -5,7 +5,7 @@
 import { clientsClaim } from 'workbox-core'
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
-import { lerCarga, urlDoApp } from './shared/cargaAviso'
+import { lerCarga, opcoesNotificacao, urlDoApp } from './shared/cargaAviso'
 
 declare const self: ServiceWorkerGlobalScope
 
@@ -27,13 +27,8 @@ self.addEventListener('push', (evento) => {
   const carga = lerCarga(texto)
   // todo push precisa mostrar uma notificação (o iPhone cancela a assinatura de quem não mostra)
   evento.waitUntil(
-    self.registration.showNotification(carga.titulo, {
-      body: carga.corpo,
-      icon: '/icons/icone-192.png',
-      badge: '/icons/icone-192.png',
-      tag: carga.url,
-      data: { url: carga.url },
-    }),
+    // requireInteraction, vibrate e renotify não estão em todos os tipos de NotificationOptions: o navegador ignora o que não conhece
+    self.registration.showNotification(carga.titulo, opcoesNotificacao(carga) as NotificationOptions),
   )
 })
 

@@ -4,11 +4,13 @@ import { usarDados } from '../../cliente/dados'
 import { usarSessao } from '../../cliente/sessao'
 import { chaveOcorrencia, type Evento } from '../../shared/escala'
 import type { Local, Ministerio, Pessoa } from '../../shared/gestao'
+import type { Funcao } from '../../shared/estrutura'
 import type { Regras } from '../../shared/regras'
 import { hojeNoFuso, limitesDoPeriodo, ROTULO_ENTRADA_PAINEL, ROTULO_SAIDA_PAINEL, rotuloDistancia, type ItemPresenca } from '../../shared/painel'
 import { agruparPorMinisterio, resumir, situacaoEfetiva } from '../../shared/resumo'
 import type { SituacaoEntrada } from '../../shared/tipos'
 import { usarCarga } from '../config/usarCarga'
+import { CartaoAvisos } from '../voluntario/Instalar'
 import { rotuloHora } from './formato'
 import { usarAgora, usarPresencaAoVivo } from './usarPresencaAoVivo'
 
@@ -18,10 +20,18 @@ export function PainelEvento() {
   const perfil = vinculoAtivo?.perfil
   if (!vinculoAtivo || (perfil !== 'admin' && perfil !== 'lider' && perfil !== 'consulta')) return <Navigate to="/" replace />
   // a chave refaz a tela quando muda o vínculo (outro perfil vê outros dados)
-  return <TelaPainel key={vinculoAtivo.id} igrejaId={vinculoAtivo.igrejaId} ministerioIdsDoLider={perfil === 'lider' ? vinculoAtivo.ministerioIds : null} />
+  // o cartão de avisos só aparece para quem recebe o resumo do líder (admin e líder); consulta não recebe
+  return (
+    <TelaPainel
+      key={vinculoAtivo.id}
+      igrejaId={vinculoAtivo.igrejaId}
+      ministerioIdsDoLider={perfil === 'lider' ? vinculoAtivo.ministeriosLiderados : null}
+      mostrarAvisos={perfil === 'admin' || perfil === 'lider'}
+    />
+  )
 }
 
-type Base = { fuso: string; eventos: Evento[]; locais: Local[]; ministerios: Ministerio[]; pessoas: Pessoa[] }
+type Base = { fuso: string; eventos: Evento[]; locais: Local[]; ministerios: Ministerio[]; pessoas: Pessoa[]; funcoes: Funcao[] }
 
 type Ocorrencia = { chave: string; inicio: Date; fim: Date; eventoId: string; localId: string; itens: ItemPresenca[] }
 
@@ -36,17 +46,18 @@ function agruparOcorrencias(itens: ItemPresenca[]): Ocorrencia[] {
   return [...mapa.values()].sort((a, b) => a.inicio.getTime() - b.inicio.getTime())
 }
 
-function TelaPainel({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; ministerioIdsDoLider: string[] | null }) {
+function TelaPainel({ igrejaId, ministerioIdsDoLider, mostrarAvisos }: { igrejaId: string; ministerioIdsDoLider: string[] | null; mostrarAvisos: boolean }) {
   const dados = usarDados()
   const base = usarCarga<Base>(async () => {
-    const [fuso, eventos, locais, ministerios, pessoas] = await Promise.all([
+    const [fuso, eventos, locais, ministerios, pessoas, funcoes] = await Promise.all([
       dados.lerFuso(igrejaId),
       dados.listarEventos(igrejaId),
       dados.listarLocais(igrejaId),
       dados.listarMinisterios(igrejaId),
       dados.listarPessoas(igrejaId),
+      dados.listarFuncoes(igrejaId),
     ])
-    return { fuso, eventos, locais, ministerios, pessoas }
+    return { fuso, eventos, locais, ministerios, pessoas, funcoes }
   }, `painel:${igrejaId}`)
   const agora = usarAgora()
   const [dataEscolhida, setDataEscolhida] = useState('')
@@ -74,11 +85,13 @@ function TelaPainel({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; mini
   const local = (id: string) => b.locais.find((l) => l.id === id)
   const nomeMinisterio = (id: string) => b.ministerios.find((m) => m.id === id)?.nome ?? 'Ministério'
   const nomePessoa = (id: string) => b.pessoas.find((p) => p.id === id)?.nome ?? 'Pessoa'
+  const nomeFuncao = (id: string | null | undefined) => (id ? b.funcoes.find((f) => f.id === id)?.nome ?? null : null)
   const rotuloOcorrencia = (o: Ocorrencia) => `${nomeEvento(o.eventoId)} · ${rotuloHora(o.inicio, b.fuso)} · ${local(o.localId)?.nome ?? 'Local'}`
 
   return (
     <>
       <h2>Quem já chegou</h2>
+      {mostrarAvisos && <CartaoAvisos />}
       <div className="filtros">
         <label className="campo">
           Data
@@ -107,6 +120,7 @@ function TelaPainel({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; mini
           presenca={presenca}
           nomeMinisterio={nomeMinisterio}
           nomePessoa={nomePessoa}
+          nomeFuncao={nomeFuncao}
           fuso={b.fuso}
         />
       )}
@@ -118,7 +132,7 @@ function TelaPainel({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; mini
 }
 
 function Ocorrido({
-  ocorrencia, titulo, agora, presenca, nomeMinisterio, nomePessoa, fuso,
+  ocorrencia, titulo, agora, presenca, nomeMinisterio, nomePessoa, nomeFuncao, fuso,
 }: {
   ocorrencia: Ocorrencia
   titulo: string
@@ -126,6 +140,7 @@ function Ocorrido({
   presenca: { regras: Regras }
   nomeMinisterio: (id: string) => string
   nomePessoa: (id: string) => string
+  nomeFuncao: (id: string | null | undefined) => string | null
   fuso: string
 }) {
   // quem segue aguardando depois que a janela fechou já está sem confirmação (a rotina do banco pode demorar)
@@ -155,6 +170,7 @@ function Ocorrido({
                   item={item}
                   situacao={situacao}
                   nome={nomePessoa(item.vinculoId)}
+                  funcao={nomeFuncao(item.funcaoId)}
                   fuso={fuso}
                 />
               ))}
@@ -169,12 +185,15 @@ function Ocorrido({
  * Uma pessoa: a situação sempre em palavras. Quem chegou (no horário ou depois) leva o marcador verde; os demais,
  * o cinza. Sem vermelho e sem mapa: de quem ainda não chegou aparece só a distância aproximada, para quem pode ver.
  */
-function LinhaPessoa({ item, situacao, nome, fuso }: { item: ItemPresenca; situacao: SituacaoEntrada; nome: string; fuso: string }) {
+function LinhaPessoa({ item, situacao, nome, funcao, fuso }: { item: ItemPresenca; situacao: SituacaoEntrada; nome: string; funcao: string | null; fuso: string }) {
   const entrou = situacao === 'presente' || situacao === 'atrasado'
   const distancia = situacao === 'fora_do_local' && item.distanciaM !== null ? rotuloDistancia(item.distanciaM) : null
   return (
     <li className={`item linha-presenca ${entrou ? 'marcador-chegou' : 'marcador-neutro'}`} data-testid="pessoa-linha" data-situacao={situacao}>
-      <strong className="item-texto">{nome}</strong>
+      <span className="item-texto">
+        <strong>{nome}</strong>
+        {funcao && <span className="estado-saida">Função: {funcao}</span>}
+      </span>
       <span className="estado">
         {ROTULO_ENTRADA_PAINEL[situacao]}
         {entrou && item.entradaEm ? ` ${rotuloHora(item.entradaEm, fuso)}` : ''}

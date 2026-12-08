@@ -169,6 +169,21 @@ details summary { min-height: var(--altura-toque); display: flex; align-items: c
 .item-texto { display: flex; flex-direction: column; flex: 1 1 200px; }
 .item-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
 
+/* estrutura ministerial: campo logo abaixo da pessoa escolhida e organograma em lista recuada */
+.campo-recuado { margin: 0 0 8px 32px; }
+.item-detalhe { flex-basis: 100%; }
+.organograma { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
+.organograma-linha {
+  display: flex; flex-direction: column; gap: 2px; padding: 10px 14px;
+  background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-left: 3px solid var(--ink-muted);
+  border-radius: 0 var(--raio-campo) var(--raio-campo) 0;
+  padding-left: calc(14px + var(--profundidade, 0) * 24px);
+}
+/* lista de unidades: recuo por nível da árvore */
+.item.recuado { padding-left: calc(16px + var(--profundidade, 0) * 24px); }
+.organograma-linha .sobretitulo { color: var(--cor-texto-suave); }
+.organograma-linha .ajuda { margin: 0; }
+
 .mapa { height: 300px; width: 100%; border: 1px solid var(--cor-borda); border-radius: var(--raio); background: var(--paper-2); }
 
 .tabela-rolagem { overflow-x: auto; margin: 8px 0; background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-radius: var(--raio); }
@@ -207,6 +222,38 @@ tr.inativa td { color: var(--cor-texto-suave); }
 .marcador-chegou { border-left-color: var(--gold); }
 .marcador-neutro { border-left-color: var(--ink-muted); }
 .linha-presenca .estado-saida { color: var(--cor-texto-suave); font-weight: 400; }
+
+/* ---- Painel e relatórios ---- */
+.barra-filtros { background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-radius: var(--raio); padding: 14px 16px; margin: 8px 0 14px; }
+.barra-filtros .filtros { margin: 10px 0 0; }
+.barra-periodo { color: var(--cor-texto-suave); margin: 10px 0 0; }
+.atalhos, .escolha-relatorio { display: flex; flex-wrap: wrap; gap: 6px; }
+.escolha-relatorio { margin: 14px 0 4px; }
+.botao-pequeno { min-height: 36px; padding: 0 16px; font-size: 0.875rem; }
+.botao.ativo { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.aviso-totais { background: var(--paper-2); color: var(--ink); border-left: 3px solid var(--ink-muted); border-radius: 0 var(--raio-campo) var(--raio-campo) 0; padding: 8px 12px; }
+
+.indicadores { list-style: none; padding: 0; margin: 12px 0 4px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.indicador {
+  display: flex; flex-direction: column; gap: 2px; background: var(--cor-superficie);
+  border: 1px solid var(--cor-borda); border-radius: var(--raio); padding: 14px 16px;
+}
+/* o primeiro cartão (escalados) leva a faixa ciano: destaque sem pôr texto em ciano */
+.indicador:first-child { border-top: 3px solid var(--gold); }
+.indicador-rotulo { font-family: var(--mono); font-weight: 500; text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.7rem; color: var(--cor-texto-suave); }
+.indicador-valor { font-family: var(--display); font-weight: 500; font-size: 2.25rem; line-height: 1.05; color: var(--ink); }
+.indicador-pct { font-family: var(--mono); font-size: 0.875rem; color: var(--ink); }
+
+.exportacao .acoes { margin: 10px 0; }
+.graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 14px; margin: 14px 0; }
+.grafico { margin: 0; background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-radius: var(--raio); padding: 16px 18px; min-width: 0; }
+.grafico-titulo { font-family: var(--display); font-weight: 500; font-size: 1.25rem; line-height: 1.2; margin-bottom: 6px; }
+.grafico-svg { width: 100%; height: auto; display: block; }
+.grafico-legenda { list-style: none; padding: 0; margin: 4px 0 8px; display: flex; flex-wrap: wrap; gap: 4px 14px; font-family: var(--mono); font-size: 0.75rem; color: var(--ink); }
+.grafico-legenda li { display: inline-flex; align-items: center; gap: 6px; }
+.grafico-amostra { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.grafico-nota { font-size: 0.8rem; margin-top: 4px; }
+.grafico-tabela summary { font-size: 0.875rem; }
 
 @media (max-width: 600px) {
   .cabecalho-dentro { min-height: 52px; }

@@ -21,7 +21,12 @@ export default defineConfig(({ mode }) => {
         // a área do administrador (planilhas, mapa) é pesada e só carrega sob demanda: fora do cache do celular
         injectManifest: {
           globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'],
-          globIgnores: ['**/exceljs*', '**/Configuracoes-*', '**/Escalas-*'],
+          globIgnores: [
+            '**/exceljs*', '**/Configuracoes-*', '**/Escalas-*',
+            // painel, relatórios e exportações (PDF, PowerPoint e as dependências opcionais do jspdf)
+            '**/jspdf*', '**/pptxgen*', '**/html2canvas*', '**/purify*', '**/index.es-*', '**/PainelIndicadores-*', '**/Relatorios-*',
+            '**/pacote-*', '**/usarAnalise-*', '**/excel-*', '**/pdf-*', '**/pptx-*',
+          ],
         },
         manifest: {
           name: nome,

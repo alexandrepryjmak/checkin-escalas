@@ -45,8 +45,8 @@ A tabela completa, com a origem de cada valor, está em `docs/publicacao.md`, pa
 Cinco perfis, com menus próprios: dono da plataforma, administrador da igreja, líder de ministério, consulta e voluntário. O login é só com conta Google, e o banco impõe isso: dono e vínculos são reconhecidos pelo e-mail da identidade Google (`checkin.email_google()`), nunca pelo e-mail do token, então uma conta de e-mail e senha do mesmo projeto não ganha acesso. A pessoa entra se o e-mail da conta estiver cadastrado em Pessoas de alguma igreja ativa. Ao entrar, `checkin.vincular_pessoa()` liga a conta ao cadastro. Quem tem vínculo em mais de uma igreja escolhe a igreja no app. Quem tem perfil de gestão também pode ser escalado: o item Minhas escalas, no menu de administrador, líder e consulta, abre a mesma tela de chegada do voluntário.
 
 - Voluntário: Início, Histórico e Perfil.
-- Líder: Quem já chegou, Escalas, Participação e Minhas escalas. Vê só os ministérios que lidera.
-- Consulta: Quem já chegou e Participação da igreja toda, sem edição, mais Minhas escalas.
+- Líder: Quem já chegou, Painel, Escalas, Relatórios e Minhas escalas. Vê só os ministérios que lidera: os ligados a ele em Pessoas e, desde a versão 2, todos os que estão abaixo das unidades da Estrutura que ele lidera.
+- Consulta: Quem já chegou, Painel e Relatórios da igreja toda, sem edição, mais Minhas escalas.
 - Administrador: tudo do líder para a igreja toda, mais Configurações.
 - Dono da plataforma: Igrejas e Números.
 
@@ -54,10 +54,12 @@ Igreja desativada não dá acesso a ninguém. Uma pessoa nunca é apagada pelo a
 
 ## Configurações
 
-Área do administrador, com seis seções.
+Área do administrador, com oito seções.
 
 - Locais: nome, endereço, ponto no mapa (Leaflet com OpenStreetMap) e raio em metros. O padrão é 100. É a única tela do app com mapa.
-- Ministérios: nomes editáveis, únicos na igreja.
+- Ministérios: nomes editáveis, únicos na igreja, e a lista de funções de cada um (Vocal, Guitarra...), escolhidas para cada pessoa ao montar a escala.
+- Estrutura (opcional, migração `0015_estrutura.sql`): níveis com nome e ordem (Campus, Área, Departamento...), unidades em árvore, ministérios ligados às unidades, líderes de cada unidade e o organograma em lista recuada. O banco recusa ciclo, unidade acima de outra igreja e apagar unidade com unidades ou ministérios abaixo. Só pessoa ativa com perfil líder ou administrador lidera unidade, e desativar a pessoa ou tirar dela esse perfil apaga as lideranças de unidade (com linha no Registro): reativar ou repromover não devolve o acesso sozinho. A regra de escopo está em `checkin.lidero`, que as políticas já usavam: mover ou apagar unidade, desligar ministério, rebaixar ou desativar o líder muda o acesso na hora. Igreja sem estrutura funciona como antes.
+- Tipos (opcional): tipos de evento, escolhidos ao criar o evento, e tipos de escala, escolhidos ao criar a escala.
 - Pessoas: nome, e-mail Google, perfil e ministérios. Desativar mantém o histórico. Há importação de várias pessoas por planilha (exceljs), que pula e-mails já cadastrados.
 - Regras de chegada: aviso 10 minutos antes do início, o voluntário pode avisar a chegada a partir de 30 minutos antes, tolerância de 15 minutos para chegada no horário, confirmação aceita até 60 minutos depois do início, raio padrão de 100 metros, guarda de 12 meses e quem vê a distância aproximada de quem ainda não chegou (administrador e líder por padrão; no banco, a coluna `regras_igreja.local_exato_para`). A regra de ler a localização só no toque em Cheguei não é configurável.
 - Guarda de dados: prazo em meses.
@@ -65,7 +67,7 @@ Igreja desativada não dá acesso a ninguém. Uma pessoa nunca é apagada pelo a
 
 ## Escalas
 
-Cada item liga uma pessoa a um local, com data, início e fim, dentro de um evento. A escala pode repetir toda semana por até 12 semanas e pode terminar no dia seguinte. A mesma pessoa pode ter vários itens no mesmo dia, em locais diferentes, mas o banco recusa o mesmo evento, local e início repetido para a mesma pessoa. O administrador escala qualquer pessoa. O líder escala só no ministério que lidera e só pessoas ligadas a ele.
+Cada item liga uma pessoa a um local, com data, início e fim, dentro de um evento. A escala pode repetir toda semana por até 12 semanas e pode terminar no dia seguinte. A mesma pessoa pode ter vários itens no mesmo dia, em locais diferentes, mas o banco recusa o mesmo evento, local e início repetido para a mesma pessoa. O administrador escala qualquer pessoa. O líder escala só nos ministérios que lidera e só pessoas ligadas a eles. Tipo de evento, tipo de escala e a função de cada pessoa são opcionais; a função aparece na lista de escalas, em Quem já chegou, no cartão do voluntário e no aviso de escalado ("Função: Vocal."). O banco só aceita função do mesmo ministério do item. Função e tipo de escala também ficam travados depois que a escala começa. O tipo de um evento que já existe é definido pelo administrador na lista de Eventos da tela Escalas.
 
 Escala que já começou não pode ser alterada nem apagada pelo app. Ela conta como iniciada quando o botão Cheguei passa a aparecer ou quando já há chegada registrada. Evento com histórico também não pode ser apagado.
 
@@ -83,6 +85,19 @@ Regras do servidor: o termo de consentimento vigente é exigido só para avisar 
 ## Avisos
 
 O celular avisa o voluntário antes do início da escala ("Sua escala começa em N minutos", com a antecedência da igreja; "Sua escala está começando" quando o aviso sai atrasado) e na hora do fim ("Sua escala terminou"). Tudo cabe nos planos gratuitos.
+
+Desde a versão 2 (migração `0014_avisos_v2.sql`) os avisos são seis:
+
+- Escalado: "Você foi escalado" (ou "Sua escala mudou" quando horário ou local mudam) assim que o item é criado, se o início ainda está longe. Vários itens novos da mesma pessoa de uma vez viram um aviso só ("Você foi escalado em N datas", com a data mais próxima). Item que já começou ou começa em minutos não recebe, porque o aviso de chegada cobre.
+- Véspera: "Sua escala é amanhã", no dia anterior a partir da hora da igreja (18 h por padrão, campo "Hora do lembrete da véspera" em Regras de chegada), no fuso da igreja. Não sai para item criado ou alterado menos de 12 horas antes dessa hora.
+- Chegada: como antes, valendo também para quem tocou fora do local.
+- Reforço: "Sua escala já começou", do início ao fechamento, para quem ainda não confirmou, 5 minutos ou mais depois do aviso de chegada.
+- Saída: como antes.
+- Resumo do líder: no início (até 30 minutos depois), uma vez por evento, ministério e horário, para os líderes do ministério e os administradores da igreja: "<evento>, <ministério>: N de M confirmaram a chegada. Sem confirmação: nomes" (até 5 nomes, depois "e mais K"). Só fica marcado como enviado depois de chegar a pelo menos um aparelho, ou quando ninguém tem aviso ativo.
+
+Cada rodada manda primeiro o que é da hora (chegada, reforço, saída, resumo) e depois véspera e escalado, com até 5 envios ao mesmo tempo e um orçamento de 7 segundos: o que não começou fica para o próximo minuto, sem marca. Os escalados de uma pessoa são reivindicados juntos, numa ida só ao banco.
+
+Mudar início, fim ou local de um item futuro zera as marcas de aviso (gatilho `itens_escala_zerar_avisos`). A notificação fica na tela até a pessoa tocar, vibra e tem uma tag por item e tipo. O serviço de push guarda o aviso por 15 minutos (chegada, reforço, saída, resumo) ou 12 horas (escalado, véspera). O cartão de avisos (Início, Minhas escalas e Quem já chegou) mostra se os avisos estão ativos, desligados ou bloqueados, e o botão "Enviar aviso de teste" chama a função `aviso-teste` (`netlify/functions/aviso-teste.ts`, lógica em `src/servidor/avisoTeste.ts`), que confere o token como a função `checkin` e manda o teste só aos aparelhos de quem pediu, no máximo um a cada 30 segundos por pessoa (`checkin.marcar_aviso_teste`, coluna `inscricoes_push.ultimo_teste_em`). O cartão aparece em Quem já chegou só para administrador e líder, que recebem o resumo.
 
 ### Como funciona
 
@@ -152,11 +167,18 @@ Aviso de custo: no plano gratuito da Netlify (por créditos), uma função a cad
 
 Não dá para testar sem celular de verdade a entrega real de push (serviço do Google ou da Apple). O roteiro está em `docs/roteiro-piloto.md`. Ficam a conferir: entrega real do aviso no Android e no iPhone instalado, toque no aviso abrindo a escala certa, `pg_cron` e `pg_net` no projeto real, a duração da função `enviar-avisos` e a fila `net.http_request_queue` fechada aos papéis de cliente (guia `docs/publicacao.md`, passo 12).
 
-## Quem já chegou e Participação
+## Quem já chegou, Painel e Relatórios
 
 Quem já chegou (rota `/painel`): o líder, a consulta e o administrador escolhem uma data e, havendo mais de uma ocorrência no dia, a ocorrência. Veem os contadores (Chegaram, Chegaram depois do início, A caminho, Sem confirmação, Aguardando) e a lista agrupada por ministério, com a situação sempre em palavras. Quem chegou, no horário ou depois, tem o marcador verde; os demais, o cinza. Não há vermelho nem mapa. A tela se atualiza sozinha: assina o Supabase Realtime em `itens_escala` e também consulta o banco a cada 30 segundos, então o Realtime é um ganho e não uma exigência. Só inclusões e alterações são assinadas: o Realtime não filtra exclusões por igreja, e um item apagado some na consulta seguinte. De quem está a caminho, o administrador e o líder do ministério (se a igreja permitir em Regras de chegada) leem "a cerca de 300 m do local", "a cerca de 2,4 km do local" ou "a cerca de 2 km do local". A consulta lê só "a caminho".
 
-Participação (rota `/relatorio`): período (padrão, 30 dias), ministério e pessoa filtram a tabela por pessoa (Escalas, Chegadas, Depois do início, Sem confirmação, sem percentual) e o detalhe das escalas. Exporta em Excel (exceljs, carregado só quando se exporta), com as planilhas Resumo e Detalhe, sem coordenadas, sem distância e sem e-mails. As leituras são feitas em páginas de 1000 linhas e supõem que o `max_rows` do PostgREST seja 1000 ou mais (guia `docs/publicacao.md`, passo 12). O líder só vê os ministérios que lidera, nas duas telas.
+Painel (rota `/indicadores`) e Relatórios (rota `/relatorios`, que substitui a antiga Participação; `/relatorio` redireciona): mesmos filtros nas duas telas. Período com atalhos (mês atual, mês passado, ano atual, últimos 12 meses, que é o padrão), unidade da estrutura (inclui tudo o que está abaixo dela), ministério, tipo de evento, tipo de escala, local e função. O líder só vê nos filtros o que está no escopo dele. Definições (`src/shared/indicadores.ts`): escalados são as escalas do período que já começaram; no horário, depois do início, longe do local (tocou em Cheguei fora do raio e não confirmou depois) e sem confirmação, cada um com o percentual sobre os escalados, arredondado sem casas, e "sem dados" quando não há escalados. Escalas futuras entram só em "A acontecer".
+
+- Painel: cartões de indicadores, evolução (por semana até 92 dias, por mês acima disso) e barras empilhadas por ministério, tipo de evento, tipo de escala, função e local. Gráficos em SVG próprio, com a tabela equivalente em "Ver tabela".
+- Relatórios: Chegada (por evento e horário, com a hora da chegada e, para quem a regra da igreja permite, a distância aproximada lida só pela visão `registros_visiveis`), Volume (por mês e por ano), Por tipo de evento, Por tipo de escala, Por ministério (com a unidade acima), Por função, Por local e Por pessoa. Filtro extra de pessoa.
+- Exportação nas duas telas: PDF A4 (jspdf e jspdf-autotable), Excel com uma aba por relatório (exceljs) e PowerPoint 16:9 com gráficos nativos e tabelas de até 12 linhas por slide (pptxgenjs). As bibliotecas carregam só no clique e ficam fora do cache do celular. Nome: `painel-<igreja>-<de>-a-<ate>.<ext>`. Sem coordenadas e sem e-mails.
+- Totais além do prazo de guarda (migração `0016_totais.sql`): antes de apagar, a limpeza diária soma em `checkin.totais_mensais` os itens que vai apagar, por mês (no fuso da igreja), ministério, tipo de evento, tipo de escala, local e função, sem nomes de pessoas. Admin e consulta leem os totais da igreja; o líder, os do seu escopo. O painel soma os totais na evolução e no Volume e avisa quando o período tem meses só com totais.
+
+As leituras são feitas em páginas de 1000 linhas e supõem que o `max_rows` do PostgREST seja 1000 ou mais (guia `docs/publicacao.md`, passo 12). A agregação é feita no navegador.
 
 ## Dono da plataforma
 
@@ -166,7 +188,7 @@ O e-mail do dono nunca pode ser membro de uma igreja. O banco recusa esse e-mail
 
 ## Guarda de dados e rotinas agendadas
 
-A limpeza diária também mora no banco (migração `0010_guarda.sql`), sem função na Netlify. O `pg_cron` roda `checkin.limpar_registros()` todos os dias às 06:00 UTC (03:00 em Brasília). Para cada igreja, com a guarda em meses das regras (12 quando a igreja não gravou regras), a função apaga os registros e as escalas que terminaram antes do prazo, os eventos antigos que ficaram sem escala e o registro de ações antigo. Pessoas, aceites de termo, locais e ministérios nunca são apagados por ela. Igreja desativada também é limpa. A função devolve o total de linhas apagadas. O corte é calculado em UTC.
+A limpeza diária também mora no banco (migração `0010_guarda.sql`), sem função na Netlify. O `pg_cron` roda `checkin.limpar_registros()` todos os dias às 06:00 UTC (03:00 em Brasília). Para cada igreja, com a guarda em meses das regras (12 quando a igreja não gravou regras), a função apaga os registros e as escalas que terminaram antes do prazo, os eventos antigos que ficaram sem escala e o registro de ações antigo. Antes de apagar, soma as escalas que vão sair em `checkin.totais_mensais` (migração `0016_totais.sql`, sem nomes de pessoas). Pessoas, aceites de termo, locais e ministérios nunca são apagados por ela. Igreja desativada também é limpa. A função devolve o total de linhas apagadas. O corte é calculado em UTC.
 
 ### Conferir que as duas rotinas existem
 

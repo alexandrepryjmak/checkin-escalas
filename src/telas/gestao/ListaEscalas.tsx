@@ -1,5 +1,6 @@
 import { chaveOcorrencia, type Evento, type ItemEscala } from '../../shared/escala'
 import type { Local, Ministerio, Pessoa } from '../../shared/gestao'
+import type { Funcao } from '../../shared/estrutura'
 import { mudaDeDia, rotuloData, rotuloHora } from './formato'
 import { partesLocais } from '../../shared/escala'
 
@@ -9,6 +10,7 @@ type Props = {
   locais: Local[]
   ministerios: Ministerio[]
   pessoas: Pessoa[]
+  funcoes: Funcao[]
   fuso: string
   /** Pode mexer em itens deste ministério? (administrador: todos; líder: os que lidera) */
   podeGerir: (ministerioId: string) => boolean
@@ -37,11 +39,12 @@ function agrupar(itens: ItemEscala[], fuso: string): { data: string; rotulo: Dat
   return [...dias.values()]
 }
 
-export function ListaEscalas({ itens, eventos, locais, ministerios, pessoas, fuso, podeGerir, onRemover, ocupado }: Props) {
+export function ListaEscalas({ itens, eventos, locais, ministerios, pessoas, funcoes, fuso, podeGerir, onRemover, ocupado }: Props) {
   const nomeEvento = (id: string) => eventos.find((e) => e.id === id)?.nome ?? 'Evento'
   const nomeLocal = (id: string) => locais.find((l) => l.id === id)?.nome ?? 'Local'
   const nomeMinisterio = (id: string) => ministerios.find((m) => m.id === id)?.nome ?? 'Ministério'
   const nomePessoa = (id: string) => pessoas.find((p) => p.id === id)?.nome ?? 'Pessoa'
+  const nomeFuncao = (id: string | null | undefined) => (id ? funcoes.find((f) => f.id === id)?.nome ?? null : null)
 
   if (itens.length === 0) return <p className="ajuda">Nenhuma escala marcada para os próximos dias.</p>
 
@@ -69,7 +72,10 @@ export function ListaEscalas({ itens, eventos, locais, ministerios, pessoas, fus
                         <ul className="lista">
                           {doMinisterio.map((i) => (
                             <li key={i.id} className="item">
-                              <span className="item-texto">{nomePessoa(i.vinculoId)}</span>
+                              <span className="item-texto">
+                                {nomePessoa(i.vinculoId)}
+                                {nomeFuncao(i.funcaoId) && <span className="ajuda">Função: {nomeFuncao(i.funcaoId)}</span>}
+                              </span>
                               {gere && (
                                 <button
                                   type="button"

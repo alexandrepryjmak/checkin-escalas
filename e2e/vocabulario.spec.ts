@@ -99,7 +99,7 @@ test('a tela do voluntário não usa as palavras antigas em nenhum momento da es
   await semPalavrasAntigas(page, 'Perfil com o termo aberto')
 })
 
-test('Quem já chegou e Participação não usam as palavras antigas', async ({ page }) => {
+test('Quem já chegou, Painel e Relatórios não usam as palavras antigas', async ({ page }) => {
   await page.clock.install({ time: INICIO_TESTE })
   await page.goto('/?demo=1&e2e=1')
   await irPara(page, 'Escalas')
@@ -126,9 +126,15 @@ test('Quem já chegou e Participação não usam as palavras antigas', async ({ 
     await irPara(page, 'Quem já chegou')
     await expect(page.getByTestId('contadores')).toContainText('Sem confirmação')
     await semPalavrasAntigas(page, `Quem já chegou (${p}), janela fechada`)
-    await irPara(page, 'Participação')
-    await expect(page.getByRole('table', { name: 'Participação por pessoa' })).toBeVisible()
-    await semPalavrasAntigas(page, `Participação (${p})`)
+    await irPara(page, 'Painel')
+    await expect(page.getByTestId('indicadores')).toBeVisible()
+    await semPalavrasAntigas(page, `Painel (${p})`)
+    await irPara(page, 'Relatórios')
+    await expect(page.getByRole('table', { name: 'Chegada' })).toBeVisible()
+    for (const r of ['Volume', 'Por tipo de evento', 'Por tipo de escala', 'Por ministério', 'Por função', 'Por local', 'Por pessoa']) {
+      await page.getByRole('group', { name: 'Relatório' }).getByRole('button', { name: r, exact: true }).click()
+      await semPalavrasAntigas(page, `Relatórios, ${r} (${p})`)
+    }
   }
 
   // a área do administrador também

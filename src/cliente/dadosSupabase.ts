@@ -1,4 +1,5 @@
 import { autorDoRegistro, EmailJaCadastrado, MinisterioJaExiste, type EntradaLog, type Local, type Ministerio, type NovaPessoa, type Pessoa } from '../shared/gestao'
+import { CAMINHO_FUNCAO_AVISO_TESTE, ErroAvisoTeste, mensagemAguarde } from '../shared/avisoTesteApi'
 import { MSG_ESCALA_COMECOU, type Evento, type ItemEscala } from '../shared/escala'
 import { MENSAGEM_ULTIMO_ADMIN, normalizarEmail } from '../shared/pessoas'
 import { REGRAS_PADRAO, type Regras } from '../shared/regras'
@@ -6,8 +7,13 @@ import type { Perfil, SituacaoEntrada, SituacaoSaida, Vinculo } from '../shared/
 import { CAMINHO_FUNCAO_CHECKIN, ErroCheckin, type CodigoErroCheckin, type CorpoCheckin, type RespostaEntrada, type RespostaSaida } from '../shared/checkinApi'
 import type { MinhaEscala } from '../shared/minhasEscalas'
 import type { ItemPresenca } from '../shared/painel'
+import type { TotalMensal } from '../shared/indicadores'
 import { aceiteValido, VERSAO_TERMO } from '../shared/termo'
 import { MSG_DONO_ADMIN, type IgrejaPlataforma, type NovaIgreja, type NumerosIgreja } from '../shared/plataforma'
+import {
+  MSG_CICLO, MSG_FUNCAO_EM_USO, MSG_LIDER_PERFIL, MSG_PAI_INEXISTENTE, MSG_NIVEL_EM_USO, MSG_TIPO_EM_USO, MSG_UNIDADE_OCUPADA,
+  type Classificacao, type Funcao, type Lideranca, type Nivel, type NovaUnidade, type TipoClassificacao, type Unidade,
+} from '../shared/estrutura'
 import type { Dados } from './dados'
 import { ESQUEMA, obterCliente } from './supabase'
 
@@ -37,6 +43,56 @@ function conferirEmailDoDono(erro: Falha): void {
 
 function conferirMinisterio(erro: Falha): void {
   if (erro?.code === '23505') throw new MinisterioJaExiste()
+}
+
+const SEM_PERMISSAO = 'Sem permissão para esta ação'
+
+/** Mensagens dos gatilhos da 0015 (23514): já são as da tela e passam como vieram. */
+const MENSAGENS_DOS_GATILHOS = [MSG_CICLO, MSG_PAI_INEXISTENTE, MSG_LIDER_PERFIL]
+
+/**
+ * Erros da estrutura, funções e tipos em mensagem de tela, cada um pela causa certa:
+ *  23505 nome repetido; 23503 pela restrição que falhou (`restricoes`: trecho do nome da restrição para a
+ *  mensagem) ou, nas exclusões, "em uso" (`emUso`); 23514 só as mensagens conhecidas dos gatilhos; 42501 sem
+ *  permissão. O resto segue como erro com contexto.
+ */
+function falhouCadastro(
+  contexto: string,
+  erro: Falha,
+  mensagens: { repetido?: string; emUso?: string; restricoes?: Record<string, string> } = {},
+): void {
+  if (!erro) return
+  if (erro.code === '23505' && mensagens.repetido) throw new Error(mensagens.repetido)
+  if (erro.code === '23503') {
+    for (const [restricao, mensagem] of Object.entries(mensagens.restricoes ?? {})) if (erro.message.includes(restricao)) throw new Error(mensagem)
+    if (mensagens.emUso) throw new Error(mensagens.emUso)
+  }
+  if (erro.code === '23514') {
+    const conhecida = MENSAGENS_DOS_GATILHOS.find((m) => erro.message.includes(m))
+    if (conhecida) throw new Error(conhecida)
+  }
+  if (erro.code === '42501') throw new Error(SEM_PERMISSAO)
+  falhou(contexto, erro)
+}
+
+/** Update ou exclusão que não volta linha nenhuma: a segurança por linha não deixou (ou o registro sumiu). */
+function exigirLinha(linhas: unknown[] | null): void {
+  if (!linhas || linhas.length === 0) throw new Error(SEM_PERMISSAO)
+}
+
+const TABELA_TIPO: Record<TipoClassificacao, string> = { evento: 'tipos_evento', escala: 'tipos_escala' }
+const MSG_TIPO_REPETIDO = 'Já existe um tipo com este nome.'
+const MSG_FUNCAO_REPETIDA = 'Este ministério já tem uma função com este nome.'
+const MSG_UNIDADE_REPETIDA = 'Já existe uma unidade com este nome no mesmo lugar da estrutura.'
+
+type LinhaUnidade = { id: string; nivel_id: string; pai_id: string | null; nome: string }
+const paraUnidade = (u: LinhaUnidade): Unidade => ({ id: u.id, nivelId: u.nivel_id, paiId: u.pai_id, nome: u.nome })
+const colunasUnidade = (u: NovaUnidade) => ({ nivel_id: u.nivelId, pai_id: u.paiId, nome: u.nome.trim() })
+
+/** Nome e ordem de nível são únicos na igreja: a mensagem diz qual dos dois repetiu. */
+function falhouNivel(erro: Falha): void {
+  if (erro?.code === '23505') throw new Error(erro.message.includes('ordem') ? 'Já existe um nível com esta ordem.' : 'Já existe um nível com este nome.')
+  falhouCadastro('niveis', erro, { emUso: MSG_NIVEL_EM_USO })
 }
 
 type LinhaLocal = { id: string; nome: string; endereco: string | null; lat: number; lng: number; raio_m: number }
@@ -75,22 +131,27 @@ function falhouDono(contexto: string, erro: Falha): void {
   falhou(contexto, erro)
 }
 
-type LinhaMeuItem = { id: string; evento_id: string; local_id: string; inicio: string; fim: string; entrada: SituacaoEntrada; saida: SituacaoSaida }
+type LinhaMeuItem = { id: string; evento_id: string; local_id: string; inicio: string; fim: string; entrada: SituacaoEntrada; saida: SituacaoSaida; funcao_id?: string | null }
 
 /** Completa meus itens com nome do evento, nome do local e horário dos registros (sem coordenadas). */
 async function montarMinhas(linhas: LinhaMeuItem[]): Promise<MinhaEscala[]> {
   if (linhas.length === 0) return []
   const cliente = obterCliente()
   const ids = linhas.map((l) => l.id)
-  const [eventos, locais, registros] = await Promise.all([
+  const idsFuncoes = [...new Set(linhas.map((l) => l.funcao_id).filter((f): f is string => !!f))]
+  const [eventos, locais, registros, funcoes] = await Promise.all([
     cliente.from('eventos').select('id, nome').in('id', [...new Set(linhas.map((l) => l.evento_id))]),
     cliente.from('locais').select('id, nome').in('id', [...new Set(linhas.map((l) => l.local_id))]),
     // só colunas sem localização; a ordem por horário deixa o último registro de cada tipo por cima
     cliente.from('registros').select('item_id, tipo, em').in('item_id', ids).order('em'),
+    // a política funcoes_ler deixa a pessoa ler a função dos próprios itens
+    idsFuncoes.length === 0 ? Promise.resolve({ data: [], error: null }) : cliente.from('funcoes').select('id, nome').in('id', idsFuncoes),
   ])
   falhou('eventos', eventos.error)
   falhou('locais', locais.error)
   falhou('registros', registros.error)
+  falhou('funcoes', funcoes.error)
+  const nomeFuncao = new Map(((funcoes.data ?? []) as { id: string; nome: string }[]).map((f) => [f.id, f.nome]))
   const nomeEvento = new Map((eventos.data ?? []).map((e: { id: string; nome: string }) => [e.id, e.nome]))
   const nomeLocal = new Map((locais.data ?? []).map((l: { id: string; nome: string }) => [l.id, l.nome]))
   const ultimo = new Map<string, Date>()
@@ -99,6 +160,7 @@ async function montarMinhas(linhas: LinhaMeuItem[]): Promise<MinhaEscala[]> {
     id: l.id,
     eventoNome: nomeEvento.get(l.evento_id) ?? '',
     localNome: nomeLocal.get(l.local_id) ?? '',
+    funcaoNome: l.funcao_id ? nomeFuncao.get(l.funcao_id) ?? null : null,
     inicio: new Date(l.inicio),
     fim: new Date(l.fim),
     entrada: l.entrada,
@@ -108,7 +170,7 @@ async function montarMinhas(linhas: LinhaMeuItem[]): Promise<MinhaEscala[]> {
   }))
 }
 
-const COLUNAS_MEU_ITEM = 'id, evento_id, local_id, inicio, fim, entrada, saida'
+const COLUNAS_MEU_ITEM = 'id, evento_id, local_id, inicio, fim, entrada, saida, funcao_id'
 
 /** POST na função checkin com o token da sessão. Só o servidor grava chegada e saída. */
 async function chamarFuncaoCheckin<T>(corpo: CorpoCheckin): Promise<T> {
@@ -146,7 +208,25 @@ async function paginar<T>(contexto: string, buscar: (de: number, ate: number) =>
   }
 }
 
-type LinhaPresenca = { id: string; evento_id: string; ministerio_id: string; vinculo_id: string; local_id: string; inicio: string; fim: string; entrada: ItemPresenca['entrada']; saida: ItemPresenca['saida'] }
+type LinhaPresenca = {
+  id: string; evento_id: string; ministerio_id: string; vinculo_id: string; local_id: string; inicio: string; fim: string
+  entrada: ItemPresenca['entrada']; saida: ItemPresenca['saida']; funcao_id?: string | null; tipo_escala_id?: string | null
+}
+type LinhaTotal = {
+  mes: string; ministerio_id: string | null; ministerio_nome: string; tipo_evento_nome: string | null; tipo_escala_nome: string | null
+  local_nome: string | null; funcao_nome: string | null; escalados: number; no_horario: number; depois_do_inicio: number
+  fora_do_local: number; sem_confirmacao: number
+}
+
+/** Uma linha de totais_mensais no formato do app. */
+export function paraTotal(l: LinhaTotal): TotalMensal {
+  return {
+    mes: l.mes.slice(0, 10), ministerioId: l.ministerio_id, ministerioNome: l.ministerio_nome, tipoEventoNome: l.tipo_evento_nome,
+    tipoEscalaNome: l.tipo_escala_nome, localNome: l.local_nome, funcaoNome: l.funcao_nome, escalados: l.escalados,
+    noHorario: l.no_horario, depoisDoInicio: l.depois_do_inicio, foraDoLocal: l.fora_do_local, semConfirmacao: l.sem_confirmacao,
+  }
+}
+
 type LinhaRegistro = { id: string; item_id: string; tipo: 'entrada' | 'saida'; em: string; distancia_m: number | null }
 
 /** Registros dos itens, só pela visão registros_visiveis (a tabela recusa ao cliente a leitura direta da distância). */
@@ -165,6 +245,9 @@ async function lerRegistros(itemIds: string[]): Promise<Map<string, LinhaRegistr
   for (const r of lidos.flat()) porItem.set(r.item_id, [...(porItem.get(r.item_id) ?? []), r])
   return porItem
 }
+
+type LinhaEvento = { id: string; nome: string; repete_semanal: boolean; tipo_evento_id: string | null }
+const paraEvento = (e: LinhaEvento): Evento => ({ id: e.id, nome: e.nome, repeteSemanal: e.repete_semanal, tipoEventoId: e.tipo_evento_id ?? null })
 
 type LinhaPessoa = { id: string; nome: string; email: string; perfil: Perfil; ativo: boolean }
 
@@ -191,6 +274,17 @@ export const dadosSupabase: Dados = {
     falhou('igrejas', igrejas.error)
     falhou('vinculo_ministerios', ministerios.error)
     const nomes = new Map((igrejas.data ?? []).map((i: { id: string; nome: string }) => [i.id, i.nome]))
+    // escopo do líder: ligados diretamente e abaixo das unidades que ele lidera (o banco decide de verdade)
+    const liderados = new Map<string, string[]>()
+    await Promise.all(
+      lista
+        .filter((l) => l.perfil === 'lider')
+        .map(async (l) => {
+          const { data, error } = await cliente.rpc('ministerios_que_lidero', { p_igreja: l.igreja_id })
+          falhou('ministerios_que_lidero', error)
+          liderados.set(l.id, ((data ?? []) as { ministerio_id: string }[]).map((m) => m.ministerio_id))
+        }),
+    )
 
     const vinculos: Vinculo[] = lista.map((l) => ({
       id: l.id,
@@ -202,6 +296,7 @@ export const dadosSupabase: Dados = {
       ministerioIds: (ministerios.data ?? [])
         .filter((m: { vinculo_id: string }) => m.vinculo_id === l.id)
         .map((m: { ministerio_id: string }) => m.ministerio_id),
+      ministeriosLiderados: liderados.get(l.id) ?? [],
     }))
     return { vinculos, dono }
   },
@@ -222,6 +317,17 @@ export const dadosSupabase: Dados = {
     // usuario_id e aceito_em vêm do banco (auth.uid() e now())
     const { error } = await obterCliente().from('aceites_termo').insert({ igreja_id: igrejaId, versao: VERSAO_TERMO })
     falhou('aceites_termo', error)
+  },
+
+  async enviarAvisoTeste() {
+    const { data } = await obterCliente().auth.getSession()
+    const token = data.session?.access_token
+    if (!token) throw new Error('Entre de novo para testar os avisos.')
+    const resposta = await fetch(CAMINHO_FUNCAO_AVISO_TESTE, { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
+    const corpo = (await resposta.json().catch(() => null)) as { aparelhos?: unknown; segundos?: unknown } | null
+    if (resposta.status === 429) throw new ErroAvisoTeste(mensagemAguarde(typeof corpo?.segundos === 'number' ? corpo.segundos : 30))
+    if (!resposta.ok || typeof corpo?.aparelhos !== 'number') throw new Error('Não foi possível enviar o aviso de teste agora.')
+    return corpo.aparelhos
   },
 
   async salvarInscricaoPush(endpoint, chaves) {
@@ -327,9 +433,9 @@ export const dadosSupabase: Dados = {
   },
 
   async listarMinisterios(igrejaId) {
-    const { data, error } = await obterCliente().from('ministerios').select('id, nome').eq('igreja_id', igrejaId).order('nome')
+    const { data, error } = await obterCliente().from('ministerios').select('id, nome, unidade_id').eq('igreja_id', igrejaId).order('nome')
     falhou('ministerios', error)
-    return (data ?? []) as Ministerio[]
+    return ((data ?? []) as { id: string; nome: string; unidade_id: string | null }[]).map<Ministerio>((m) => ({ id: m.id, nome: m.nome, unidadeId: m.unidade_id }))
   },
 
   async criarMinisterio(igrejaId, nome) {
@@ -340,13 +446,149 @@ export const dadosSupabase: Dados = {
       .single()
     conferirMinisterio(error)
     falhou('ministerios', error)
-    return data as Ministerio
+    return { ...(data as { id: string; nome: string }), unidadeId: null }
   },
 
   async renomearMinisterio(id, nome) {
     const { error } = await obterCliente().from('ministerios').update({ nome: nome.trim() }).eq('id', id)
     conferirMinisterio(error)
     falhou('ministerios', error)
+  },
+
+  async definirUnidadeDoMinisterio(ministerioId, unidadeId) {
+    const { data, error } = await obterCliente().from('ministerios').update({ unidade_id: unidadeId }).eq('id', ministerioId).select('id')
+    falhouCadastro('ministerios', error, { restricoes: { ministerios_unidade_fk: 'A unidade escolhida não existe nesta igreja.' } })
+    exigirLinha(data)
+  },
+
+  async listarEstrutura(igrejaId) {
+    const cliente = obterCliente()
+    const [niveis, unidades, liderancas] = await Promise.all([
+      cliente.from('niveis').select('id, nome, ordem').eq('igreja_id', igrejaId).order('ordem'),
+      cliente.from('unidades').select('id, nivel_id, pai_id, nome').eq('igreja_id', igrejaId).order('nome'),
+      cliente.from('liderancas').select('id, unidade_id, vinculo_id').eq('igreja_id', igrejaId),
+    ])
+    falhou('niveis', niveis.error)
+    falhou('unidades', unidades.error)
+    falhou('liderancas', liderancas.error)
+    return {
+      niveis: (niveis.data ?? []) as Nivel[],
+      unidades: ((unidades.data ?? []) as LinhaUnidade[]).map(paraUnidade),
+      liderancas: ((liderancas.data ?? []) as { id: string; unidade_id: string; vinculo_id: string }[]).map<Lideranca>((l) => ({ id: l.id, unidadeId: l.unidade_id, vinculoId: l.vinculo_id })),
+    }
+  },
+
+  async criarNivel(igrejaId, nivel) {
+    const { data, error } = await obterCliente().from('niveis').insert({ igreja_id: igrejaId, nome: nivel.nome.trim(), ordem: nivel.ordem }).select('id, nome, ordem').single()
+    falhouNivel(error)
+    return data as Nivel
+  },
+
+  async atualizarNivel(id, nivel) {
+    const { data, error } = await obterCliente().from('niveis').update({ nome: nivel.nome.trim(), ordem: nivel.ordem }).eq('id', id).select('id')
+    falhouNivel(error)
+    exigirLinha(data)
+  },
+
+  async excluirNivel(id) {
+    const { data, error } = await obterCliente().from('niveis').delete().eq('id', id).select('id')
+    falhouNivel(error)
+    exigirLinha(data)
+  },
+
+  async criarUnidade(igrejaId, unidade) {
+    const { data, error } = await obterCliente()
+      .from('unidades')
+      .insert({ igreja_id: igrejaId, ...colunasUnidade(unidade) })
+      .select('id, nivel_id, pai_id, nome')
+      .single()
+    falhouCadastro('unidades', error, { repetido: MSG_UNIDADE_REPETIDA, restricoes: { unidades_nivel: 'O nível escolhido não existe nesta igreja.', unidades_pai: MSG_PAI_INEXISTENTE } })
+    return paraUnidade(data as LinhaUnidade)
+  },
+
+  async atualizarUnidade(id, unidade) {
+    const { data, error } = await obterCliente().from('unidades').update(colunasUnidade(unidade)).eq('id', id).select('id')
+    falhouCadastro('unidades', error, { repetido: MSG_UNIDADE_REPETIDA, restricoes: { unidades_nivel: 'O nível escolhido não existe nesta igreja.', unidades_pai: MSG_PAI_INEXISTENTE } })
+    exigirLinha(data)
+  },
+
+  async excluirUnidade(id) {
+    const { data, error } = await obterCliente().from('unidades').delete().eq('id', id).select('id')
+    falhouCadastro('unidades', error, { emUso: MSG_UNIDADE_OCUPADA })
+    exigirLinha(data)
+  },
+
+  async adicionarLideranca(igrejaId, unidadeId, vinculoId) {
+    const { data, error } = await obterCliente()
+      .from('liderancas')
+      .insert({ igreja_id: igrejaId, unidade_id: unidadeId, vinculo_id: vinculoId })
+      .select('id, unidade_id, vinculo_id')
+      .single()
+    falhouCadastro('liderancas', error, {
+      repetido: 'Esta pessoa já lidera esta unidade.',
+      restricoes: { liderancas_unidade: 'A unidade não existe nesta igreja.', liderancas_vinculo: 'A pessoa não é desta igreja.' },
+    })
+    const l = data as { id: string; unidade_id: string; vinculo_id: string }
+    return { id: l.id, unidadeId: l.unidade_id, vinculoId: l.vinculo_id }
+  },
+
+  async removerLideranca(id) {
+    const { data, error } = await obterCliente().from('liderancas').delete().eq('id', id).select('id')
+    falhouCadastro('liderancas', error)
+    exigirLinha(data)
+  },
+
+  async listarFuncoes(igrejaId) {
+    const { data, error } = await obterCliente().from('funcoes').select('id, ministerio_id, nome').eq('igreja_id', igrejaId).order('nome')
+    falhou('funcoes', error)
+    return ((data ?? []) as { id: string; ministerio_id: string; nome: string }[]).map<Funcao>((f) => ({ id: f.id, ministerioId: f.ministerio_id, nome: f.nome }))
+  },
+
+  async criarFuncao(igrejaId, ministerioId, nome) {
+    const { data, error } = await obterCliente()
+      .from('funcoes')
+      .insert({ igreja_id: igrejaId, ministerio_id: ministerioId, nome: nome.trim() })
+      .select('id, ministerio_id, nome')
+      .single()
+    falhouCadastro('funcoes', error, { repetido: MSG_FUNCAO_REPETIDA })
+    const f = data as { id: string; ministerio_id: string; nome: string }
+    return { id: f.id, ministerioId: f.ministerio_id, nome: f.nome }
+  },
+
+  async renomearFuncao(id, nome) {
+    const { data, error } = await obterCliente().from('funcoes').update({ nome: nome.trim() }).eq('id', id).select('id')
+    falhouCadastro('funcoes', error, { repetido: MSG_FUNCAO_REPETIDA })
+    exigirLinha(data)
+  },
+
+  async excluirFuncao(id) {
+    const { data, error } = await obterCliente().from('funcoes').delete().eq('id', id).select('id')
+    falhouCadastro('funcoes', error, { emUso: MSG_FUNCAO_EM_USO })
+    exigirLinha(data)
+  },
+
+  async listarTipos(igrejaId, tipo) {
+    const { data, error } = await obterCliente().from(TABELA_TIPO[tipo]).select('id, nome').eq('igreja_id', igrejaId).order('nome')
+    falhou(TABELA_TIPO[tipo], error)
+    return (data ?? []) as Classificacao[]
+  },
+
+  async criarTipo(igrejaId, tipo, nome) {
+    const { data, error } = await obterCliente().from(TABELA_TIPO[tipo]).insert({ igreja_id: igrejaId, nome: nome.trim() }).select('id, nome').single()
+    falhouCadastro(TABELA_TIPO[tipo], error, { repetido: MSG_TIPO_REPETIDO })
+    return data as Classificacao
+  },
+
+  async renomearTipo(tipo, id, nome) {
+    const { data, error } = await obterCliente().from(TABELA_TIPO[tipo]).update({ nome: nome.trim() }).eq('id', id).select('id')
+    falhouCadastro(TABELA_TIPO[tipo], error, { repetido: MSG_TIPO_REPETIDO })
+    exigirLinha(data)
+  },
+
+  async excluirTipo(tipo, id) {
+    const { data, error } = await obterCliente().from(TABELA_TIPO[tipo]).delete().eq('id', id).select('id')
+    falhouCadastro(TABELA_TIPO[tipo], error, { emUso: MSG_TIPO_EM_USO })
+    exigirLinha(data)
   },
 
   async listarPessoas(igrejaId) {
@@ -395,18 +637,19 @@ export const dadosSupabase: Dados = {
   async lerRegras(igrejaId) {
     const { data, error } = await obterCliente()
       .from('regras_igreja')
-      .select('aviso_min, abre_min, tolerancia_min, fecha_min, raio_padrao_m, guarda_meses, local_exato_para')
+      .select('aviso_min, abre_min, tolerancia_min, fecha_min, raio_padrao_m, guarda_meses, local_exato_para, vespera_hora')
       .eq('igreja_id', igrejaId)
       .maybeSingle()
     falhou('regras_igreja', error)
     if (!data) return { ...REGRAS_PADRAO, localExatoPara: [...REGRAS_PADRAO.localExatoPara] }
     const l = data as {
       aviso_min: number; abre_min: number; tolerancia_min: number; fecha_min: number
-      raio_padrao_m: number; guarda_meses: number; local_exato_para: ('admin' | 'lider')[]
+      raio_padrao_m: number; guarda_meses: number; local_exato_para: ('admin' | 'lider')[]; vespera_hora?: number | null
     }
     const regras: Regras = {
       avisoMin: l.aviso_min, abreMin: l.abre_min, toleranciaMin: l.tolerancia_min, fechaMin: l.fecha_min,
       raioPadraoM: l.raio_padrao_m, guardaMeses: l.guarda_meses, localExatoPara: l.local_exato_para,
+      vesperaHora: l.vespera_hora ?? REGRAS_PADRAO.vesperaHora,
     }
     return regras
   },
@@ -418,6 +661,7 @@ export const dadosSupabase: Dados = {
         {
           igreja_id: igrejaId, aviso_min: r.avisoMin, abre_min: r.abreMin, tolerancia_min: r.toleranciaMin,
           fecha_min: r.fechaMin, raio_padrao_m: r.raioPadraoM, guarda_meses: r.guardaMeses, local_exato_para: r.localExatoPara,
+          vespera_hora: r.vesperaHora,
         },
         { onConflict: 'igreja_id' },
       )
@@ -431,25 +675,30 @@ export const dadosSupabase: Dados = {
   },
 
   async listarEventos(igrejaId) {
-    const { data, error } = await obterCliente().from('eventos').select('id, nome, repete_semanal').eq('igreja_id', igrejaId).order('nome')
+    const { data, error } = await obterCliente().from('eventos').select('id, nome, repete_semanal, tipo_evento_id').eq('igreja_id', igrejaId).order('nome')
     falhou('eventos', error)
-    return ((data ?? []) as { id: string; nome: string; repete_semanal: boolean }[]).map<Evento>((e) => ({ id: e.id, nome: e.nome, repeteSemanal: e.repete_semanal }))
+    return ((data ?? []) as LinhaEvento[]).map(paraEvento)
   },
 
-  async criarEvento(igrejaId, nome) {
+  async criarEvento(igrejaId, nome, tipoEventoId = null) {
     const { data, error } = await obterCliente()
       .from('eventos')
-      .insert({ igreja_id: igrejaId, nome: nome.trim() })
-      .select('id, nome, repete_semanal')
+      .insert({ igreja_id: igrejaId, nome: nome.trim(), tipo_evento_id: tipoEventoId })
+      .select('id, nome, repete_semanal, tipo_evento_id')
       .single()
-    falhou('eventos', error)
-    const e = data as { id: string; nome: string; repete_semanal: boolean }
-    return { id: e.id, nome: e.nome, repeteSemanal: e.repete_semanal }
+    falhouCadastro('eventos', error, { restricoes: { eventos_tipo_evento_fk: 'O tipo de evento escolhido não existe nesta igreja.' } })
+    return paraEvento(data as LinhaEvento)
   },
 
   async renomearEvento(id, nome) {
     const { error } = await obterCliente().from('eventos').update({ nome: nome.trim() }).eq('id', id)
     falhou('eventos', error)
+  },
+
+  async definirTipoDoEvento(id, tipoEventoId) {
+    const { data, error } = await obterCliente().from('eventos').update({ tipo_evento_id: tipoEventoId }).eq('id', id).select('id')
+    falhouCadastro('eventos', error, { restricoes: { eventos_tipo_evento_fk: 'O tipo de evento escolhido não existe nesta igreja.' } })
+    exigirLinha(data)
   },
 
   async excluirEvento(id) {
@@ -461,16 +710,20 @@ export const dadosSupabase: Dados = {
   async listarItensEscala(igrejaId, desde) {
     const { data, error } = await obterCliente()
       .from('itens_escala')
-      .select('id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim, entrada')
+      .select('id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim, entrada, funcao_id, tipo_escala_id')
       .eq('igreja_id', igrejaId)
       .gte('fim', desde.toISOString())
       .order('inicio')
       .limit(2000)
     falhou('itens_escala', error)
-    type Linha = { id: string; evento_id: string; ministerio_id: string; vinculo_id: string; local_id: string; inicio: string; fim: string; entrada: ItemEscala['entrada'] }
+    type Linha = {
+      id: string; evento_id: string; ministerio_id: string; vinculo_id: string; local_id: string; inicio: string; fim: string
+      entrada: ItemEscala['entrada']; funcao_id: string | null; tipo_escala_id: string | null
+    }
     return ((data ?? []) as Linha[]).map<ItemEscala>((l) => ({
       id: l.id, eventoId: l.evento_id, ministerioId: l.ministerio_id, vinculoId: l.vinculo_id, localId: l.local_id,
       inicio: new Date(l.inicio), fim: new Date(l.fim), entrada: l.entrada,
+      funcaoId: l.funcao_id ?? null, tipoEscalaId: l.tipo_escala_id ?? null,
     }))
   },
 
@@ -483,11 +736,17 @@ export const dadosSupabase: Dados = {
         itens.map((i) => ({
           igreja_id: igrejaId, evento_id: i.eventoId, ministerio_id: i.ministerioId, vinculo_id: i.vinculoId,
           local_id: i.localId, inicio: i.inicio.toISOString(), fim: i.fim.toISOString(),
+          funcao_id: i.funcaoId ?? null, tipo_escala_id: i.tipoEscalaId ?? null,
         })),
         { onConflict: 'vinculo_id,evento_id,local_id,inicio', ignoreDuplicates: true },
       )
       .select('id')
-    falhou('itens_escala', error)
+    falhouCadastro('itens_escala', error, {
+      restricoes: {
+        itens_escala_funcao_fk: 'A função escolhida não é deste ministério.',
+        itens_escala_tipo_escala_fk: 'O tipo de escala escolhido não existe nesta igreja.',
+      },
+    })
     const criados = (data ?? []).length
     return { criados, jaEscalados: itens.length - criados }
   },
@@ -510,7 +769,7 @@ export const dadosSupabase: Dados = {
         : await paginar<LinhaPresenca>('itens_escala', (inicio, fim) => {
             let q = cliente
               .from('itens_escala')
-              .select('id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim, entrada, saida')
+              .select('id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim, entrada, saida, funcao_id, tipo_escala_id')
               .eq('igreja_id', igrejaId)
               .gte('inicio', de.toISOString())
               .lt('inicio', ate.toISOString())
@@ -526,6 +785,7 @@ export const dadosSupabase: Dados = {
       return {
         id: l.id, eventoId: l.evento_id, ministerioId: l.ministerio_id, vinculoId: l.vinculo_id, localId: l.local_id,
         inicio: new Date(l.inicio), fim: new Date(l.fim), entrada: l.entrada, saida: l.saida,
+        funcaoId: l.funcao_id ?? null, tipoEscalaId: l.tipo_escala_id ?? null,
         entradaEm: entrada ? new Date(entrada.em) : null,
         saidaEm: saida ? new Date(saida.em) : null,
         // de quem ainda não chegou, a distância vem nula quando o banco não deixa este perfil vê-la
@@ -533,6 +793,24 @@ export const dadosSupabase: Dados = {
       }
     })
     return { fuso, regras, itens }
+  },
+
+  async listarTotaisMensais(igrejaId, deMes, ateMes, opcoes) {
+    const ministerioIds = opcoes?.ministerioIds
+    if (ministerioIds && ministerioIds.length === 0) return []
+    const cliente = obterCliente()
+    // a política totais_mensais_ler decide o que cada perfil lê; o filtro do líder vai também na consulta
+    const linhas = await paginar<LinhaTotal>('totais_mensais', (de, ate) => {
+      let q = cliente
+        .from('totais_mensais')
+        .select('mes, ministerio_id, ministerio_nome, tipo_evento_nome, tipo_escala_nome, local_nome, funcao_nome, escalados, no_horario, depois_do_inicio, fora_do_local, sem_confirmacao')
+        .eq('igreja_id', igrejaId)
+        .gte('mes', deMes)
+        .lte('mes', ateMes)
+      if (ministerioIds) q = q.in('ministerio_id', ministerioIds)
+      return q.order('mes').order('id').range(de, ate)
+    })
+    return linhas.map(paraTotal)
   },
 
   assinarItens(igrejaId, aoMudar) {

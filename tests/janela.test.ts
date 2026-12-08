@@ -75,3 +75,14 @@ describe('validarRegras', () => {
     for (const e of erros) expect(e).not.toContain('—')
   })
 })
+
+describe('validarRegras, hora do lembrete da véspera', () => {
+  it('aceita de 0 a 23 e recusa fora disso ou fração', () => {
+    expect(REGRAS_PADRAO.vesperaHora).toBe(18)
+    expect(validarRegras({ ...REGRAS_PADRAO, vesperaHora: 0 })).toEqual([])
+    expect(validarRegras({ ...REGRAS_PADRAO, vesperaHora: 23 })).toEqual([])
+    for (const v of [24, -1, 18.5, NaN]) {
+      expect(validarRegras({ ...REGRAS_PADRAO, vesperaHora: v })).toEqual(['A hora do lembrete da véspera deve ser um número inteiro de 0 a 23.'])
+    }
+  })
+})
