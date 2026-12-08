@@ -11,12 +11,12 @@ type LinhaItem = {
   inicio: string; fim: string; entrada: SituacaoEntrada; saida: SituacaoSaida
   aviso_entrada_em: string | null; aviso_saida_em: string | null
   aviso_escalado_em: string | null; aviso_vespera_em: string | null; aviso_reforco_em: string | null
-  criado_em: string; escala_alterada: boolean; escala_alterada_em: string | null
+  criado_em: string; escala_alterada: boolean; escala_alterada_em: string | null; funcao_id: string | null
 }
 
 const COLUNAS_ITEM =
   'id, igreja_id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim, entrada, saida, aviso_entrada_em, aviso_saida_em, ' +
-  'aviso_escalado_em, aviso_vespera_em, aviso_reforco_em, criado_em, escala_alterada, escala_alterada_em'
+  'aviso_escalado_em, aviso_vespera_em, aviso_reforco_em, criado_em, escala_alterada, escala_alterada_em, funcao_id'
 
 /** Coluna da marca de cada aviso pessoal. */
 export const COLUNA_DO_AVISO: Record<TipoAvisoPessoal, string> = {
@@ -40,13 +40,17 @@ async function detalhesDoLote(cliente: Cliente, ids: string[]): Promise<Candidat
   const itens = (linhas ?? []) as unknown as LinhaItem[]
   if (itens.length === 0) return []
   const idsIgrejas = unicos(itens.map((i) => i.igreja_id))
-  const [eventos, locais, vinculos, igrejas, regras] = await Promise.all([
+  const idsFuncoes = unicos(itens.map((i) => i.funcao_id).filter((f): f is string => !!f))
+  const [eventos, locais, vinculos, igrejas, regras, funcoes] = await Promise.all([
     cliente.from('eventos').select('id, nome').in('id', unicos(itens.map((i) => i.evento_id))),
     cliente.from('locais').select('id, nome').in('id', unicos(itens.map((i) => i.local_id))),
     cliente.from('vinculos').select('id, usuario_id, ativo').in('id', unicos(itens.map((i) => i.vinculo_id))),
     cliente.from('igrejas').select('id, ativa, fuso').in('id', idsIgrejas),
     cliente.from('regras_igreja').select('igreja_id, aviso_min').in('igreja_id', idsIgrejas),
+    idsFuncoes.length === 0 ? Promise.resolve({ data: [], error: null }) : cliente.from('funcoes').select('id, nome').in('id', idsFuncoes),
   ])
+  falhou('funcoes', funcoes.error)
+  const nomeFuncao = new Map(((funcoes.data ?? []) as { id: string; nome: string }[]).map((f) => [f.id, f.nome]))
   falhou('eventos', eventos.error)
   falhou('locais', locais.error)
   falhou('vinculos', vinculos.error)
@@ -82,6 +86,7 @@ async function detalhesDoLote(cliente: Cliente, ids: string[]): Promise<Candidat
       igrejaAtiva: igreja.get(i.igreja_id)?.ativa ?? false,
       eventoNome: nomeEvento.get(i.evento_id) ?? '',
       localNome: nomeLocal.get(i.local_id) ?? '',
+      funcaoNome: i.funcao_id ? nomeFuncao.get(i.funcao_id) ?? null : null,
       fuso: igreja.get(i.igreja_id)?.fuso ?? 'America/Sao_Paulo',
       avisoMin: avisoMin.get(i.igreja_id) ?? REGRAS_PADRAO.avisoMin,
     }

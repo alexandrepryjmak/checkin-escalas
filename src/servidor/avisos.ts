@@ -12,6 +12,8 @@ export type CandidatoAviso = ItemAviso & {
   igrejaAtiva: boolean
   eventoNome: string
   localNome: string
+  /** Função da pessoa nesta escala (0015), quando houver: entra no aviso de escalado. */
+  funcaoNome?: string | null
   /** Horário ou local mudou depois de criado (texto "Sua escala mudou"). */
   escalaAlterada: boolean
   /** Antecedência do aviso de chegada da igreja (regras_igreja.aviso_min), lida a cada rodada. */
@@ -106,6 +108,9 @@ export function tituloAvisoChegada(c: Pick<CandidatoAviso, 'inicio' | 'avisoMin'
   return `Sua escala começa em ${c.avisoMin} ${c.avisoMin === 1 ? 'minuto' : 'minutos'}`
 }
 
+/** " Função: Vocal." quando o item tem função; vazio quando não tem. */
+const textoFuncao = (c: Pick<CandidatoAviso, 'funcaoNome'>) => (c.funcaoNome ? ` Função: ${c.funcaoNome}.` : '')
+
 /** Texto da notificação pessoal. Só evento, local, dia e hora; a hora segue o fuso da igreja. */
 export function montarCarga(c: CandidatoAviso, tipo: TipoAvisoPessoal, agora: Date): CargaAviso {
   const tag = `${tipo}:${c.id}`
@@ -114,7 +119,7 @@ export function montarCarga(c: CandidatoAviso, tipo: TipoAvisoPessoal, agora: Da
     case 'escalado':
       return {
         titulo: c.escalaAlterada ? 'Sua escala mudou' : 'Você foi escalado',
-        corpo: `${c.eventoNome} em ${c.localNome}, ${diaEHora(c.inicio, c.fuso)}.`,
+        corpo: `${c.eventoNome} em ${c.localNome}, ${diaEHora(c.inicio, c.fuso)}.${textoFuncao(c)}`,
         url: `/?item=${item}`,
         tag,
       }
@@ -145,7 +150,7 @@ export function montarCargaEscaladoAgrupado(itens: CandidatoAviso[]): CargaAviso
   const proximo = ordenados[0]
   return {
     titulo: `Você foi escalado em ${ordenados.length} datas`,
-    corpo: `A mais próxima: ${proximo.eventoNome} em ${proximo.localNome}, ${diaEHora(proximo.inicio, proximo.fuso)}.`,
+    corpo: `A mais próxima: ${proximo.eventoNome} em ${proximo.localNome}, ${diaEHora(proximo.inicio, proximo.fuso)}.${textoFuncao(proximo)}`,
     url: `/?item=${encodeURIComponent(proximo.id)}`,
     tag: `escalado:${proximo.id}`,
   }

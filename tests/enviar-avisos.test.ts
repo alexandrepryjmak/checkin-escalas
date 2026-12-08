@@ -319,6 +319,22 @@ describe('enviarAvisos: avisos da versão 2', () => {
     expect(banco.candidatos[0].avisoEscaladoEm).toEqual(sabado10h)
   })
 
+  it('escalado com função: o corpo diz a função', async () => {
+    banco.candidatos[0] = novo('item-diego', h('19:00', 13), { funcaoNome: 'Vocal' })
+    const { enviar, envios } = remetente()
+    await enviarAvisos(banco, enviar, sabado10h)
+    expect(envios[0].carga.corpo).toBe('Culto de domingo em Templo, 13/12 às 19:00. Função: Vocal.')
+  })
+
+  it('vários itens da mesma pessoa com função continuam num aviso só, com a função da data mais próxima', async () => {
+    banco.candidatos[0] = novo('item-2', h('19:00', 20), { funcaoNome: 'Guitarra' })
+    banco.candidatos.push(novo('item-1', h('19:00', 13), { funcaoNome: 'Vocal' }))
+    const { enviar, envios } = remetente()
+    await enviarAvisos(banco, enviar, sabado10h)
+    expect(envios).toHaveLength(1)
+    expect(envios[0].carga).toMatchObject({ titulo: 'Você foi escalado em 2 datas', corpo: 'A mais próxima: Culto de domingo em Templo, 13/12 às 19:00. Função: Vocal.' })
+  })
+
   it('escala alterada: "Sua escala mudou"', async () => {
     banco.candidatos[0] = novo('item-diego', h('19:00', 13), { escalaAlterada: true, escalaAlteradaEm: new Date('2026-12-12T12:30:00Z') })
     const { enviar, envios } = remetente()
