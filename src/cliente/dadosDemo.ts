@@ -283,6 +283,10 @@ export const dadosDemo: Dados = {
   async removerInscricaoPush(endpoint) {
     if (inscricoesPush.get(endpoint)?.dono === perfilAtual) inscricoesPush.delete(endpoint)
   },
+  async enviarAvisoTeste() {
+    // demonstração: não há serviço de push; conta os aparelhos de quem está no perfil atual
+    return [...inscricoesPush.values()].filter((i) => i.dono === perfilAtual).length
+  },
   async lerAceiteTermo(igrejaId) {
     const em = aceitesVigentes.get(igrejaId)
     return em ? { versao: VERSAO_TERMO, aceitoEm: new Date(em) } : null

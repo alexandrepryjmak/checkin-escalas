@@ -9,6 +9,12 @@ export type EstadoAvisos = ResultadoAtivacao | 'inativo' | 'carregando'
 
 type PortaInscricao = Pick<Dados, 'salvarInscricaoPush' | 'removerInscricaoPush'>
 
+/** Texto depois do toque em "Enviar aviso de teste": quantos aparelhos receberam. */
+export function textoResultadoTeste(aparelhos: number): string {
+  if (aparelhos <= 0) return 'Nenhum aparelho recebeu o aviso. Desative e ative os avisos de novo.'
+  return aparelhos === 1 ? 'Aviso de teste enviado para 1 aparelho.' : `Aviso de teste enviado para ${aparelhos} aparelhos.`
+}
+
 /** Endereço simulado da demonstração: lá não há serviço de push de verdade. */
 const ENDERECO_DEMO = 'https://push.demo.invalid/aparelho-demo'
 const CHAVES_DEMO = { p256dh: 'demo-p256dh', auth: 'demo-auth' }
@@ -134,6 +140,7 @@ export function usarAvisos() {
   const [estado, setEstado] = useState<EstadoAvisos>('carregando')
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  const [resultadoTeste, setResultadoTeste] = useState<string | null>(null)
 
   const atualizar = useCallback(async () => {
     try {
@@ -174,7 +181,20 @@ export function usarAvisos() {
     }
   }, [dados, atualizar])
 
-  return { estado, ocupado, erro, ativar, desativar }
+  const testar = useCallback(async () => {
+    setOcupado(true)
+    setErro(null)
+    setResultadoTeste(null)
+    try {
+      setResultadoTeste(textoResultadoTeste(await dados.enviarAvisoTeste()))
+    } catch {
+      setErro('Não foi possível enviar o aviso de teste agora. Tente de novo em instantes.')
+    } finally {
+      setOcupado(false)
+    }
+  }, [dados])
+
+  return { estado, ocupado, erro, resultadoTeste, ativar, desativar, testar }
 }
 
 // ---- Instalação no Android (Chrome) ----

@@ -9,6 +9,7 @@ import { hojeNoFuso, limitesDoPeriodo, ROTULO_ENTRADA_PAINEL, ROTULO_SAIDA_PAINE
 import { agruparPorMinisterio, resumir, situacaoEfetiva } from '../../shared/resumo'
 import type { SituacaoEntrada } from '../../shared/tipos'
 import { usarCarga } from '../config/usarCarga'
+import { CartaoAvisos } from '../voluntario/Instalar'
 import { rotuloHora } from './formato'
 import { usarAgora, usarPresencaAoVivo } from './usarPresencaAoVivo'
 
@@ -79,6 +80,7 @@ function TelaPainel({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; mini
   return (
     <>
       <h2>Quem já chegou</h2>
+      <CartaoAvisos />
       <div className="filtros">
         <label className="campo">
           Data

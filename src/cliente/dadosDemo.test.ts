@@ -50,6 +50,14 @@ describe('dadosDemo, aparelhos de aviso', () => {
     await dadosDemo.removerInscricaoPush('https://push.exemplo.com/x')
     expect(inscricoesPushDemo()).toHaveLength(0)
   })
+  it('o aviso de teste simula a entrega nos aparelhos de quem pediu', async () => {
+    definirPerfilDemo('voluntario')
+    expect(await dadosDemo.enviarAvisoTeste()).toBe(0)
+    await dadosDemo.salvarInscricaoPush('https://push.exemplo.com/x', chaves)
+    expect(await dadosDemo.enviarAvisoTeste()).toBe(1)
+    definirPerfilDemo('lider')
+    expect(await dadosDemo.enviarAvisoTeste()).toBe(0)
+  })
 })
 
 describe('dadosDemo, configurações', () => {

@@ -168,8 +168,8 @@ test('líder vê a distância aproximada de quem está a caminho, sem mapa e sem
   await expect(linha(page, 'Bruno Lima')).toContainText('a cerca de 2 km do local')
   // quem está aguardando não mostra distância
   await expect(linha(page, 'Diego Rocha')).not.toContainText('a cerca de')
-  // sem link, sem botão, sem janela e sem mapa
-  await expect(page.locator('main').getByRole('button')).toHaveCount(0)
+  // sem link, sem botão, sem janela e sem mapa (fora o cartão de avisos do próprio aparelho)
+  await expect(page.locator('main button:not([data-testid="cartao-avisos"] button)')).toHaveCount(0)
   await expect(page.locator('main').getByRole('link')).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('.leaflet-container, .mapa')).toHaveCount(0)
@@ -189,7 +189,7 @@ test('consulta vê toda a igreja e quem está a caminho, mas nunca a distância,
   await expect(page.getByRole('group', { name: 'Ministério Recepção' })).toBeVisible()
   await expect(linha(page, 'Bruno Lima')).toContainText('a caminho')
   await expect(linha(page, 'Bruno Lima')).not.toContainText('a cerca de')
-  await expect(page.locator('main').getByRole('button')).toHaveCount(0)
+  await expect(page.locator('main button:not([data-testid="cartao-avisos"] button)')).toHaveCount(0)
   await expect(page.locator('.leaflet-container, .mapa')).toHaveCount(0)
   const html = await page.locator('main').innerHTML()
   expect(html).not.toMatch(/-26\.|-48\.|"lat"|"lng"/)

@@ -43,6 +43,8 @@ export interface Dados {
   salvarInscricaoPush(endpoint: string, chaves: { p256dh: string; auth: string }): Promise<void>
   /** Remove só o aparelho da própria pessoa. */
   removerInscricaoPush(endpoint: string): Promise<void>
+  /** Manda um aviso de teste aos aparelhos de quem está logado; devolve quantos receberam. */
+  enviarAvisoTeste(): Promise<number>
 
   // ---- Configurações da igreja (só o administrador; o banco também recusa os demais) ----
   listarLocais(igrejaId: string): Promise<Local[]>

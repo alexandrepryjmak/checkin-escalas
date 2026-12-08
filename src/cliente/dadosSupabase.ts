@@ -108,6 +108,9 @@ async function montarMinhas(linhas: LinhaMeuItem[]): Promise<MinhaEscala[]> {
   }))
 }
 
+/** Função que manda o aviso de teste aos aparelhos de quem está logado. */
+const CAMINHO_FUNCAO_AVISO_TESTE = '/.netlify/functions/aviso-teste'
+
 const COLUNAS_MEU_ITEM = 'id, evento_id, local_id, inicio, fim, entrada, saida'
 
 /** POST na função checkin com o token da sessão. Só o servidor grava chegada e saída. */
@@ -222,6 +225,16 @@ export const dadosSupabase: Dados = {
     // usuario_id e aceito_em vêm do banco (auth.uid() e now())
     const { error } = await obterCliente().from('aceites_termo').insert({ igreja_id: igrejaId, versao: VERSAO_TERMO })
     falhou('aceites_termo', error)
+  },
+
+  async enviarAvisoTeste() {
+    const { data } = await obterCliente().auth.getSession()
+    const token = data.session?.access_token
+    if (!token) throw new Error('Entre de novo para testar os avisos.')
+    const resposta = await fetch(CAMINHO_FUNCAO_AVISO_TESTE, { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
+    const corpo = (await resposta.json().catch(() => null)) as { aparelhos?: unknown } | null
+    if (!resposta.ok || typeof corpo?.aparelhos !== 'number') throw new Error('Não foi possível enviar o aviso de teste agora.')
+    return corpo.aparelhos
   },
 
   async salvarInscricaoPush(endpoint, chaves) {

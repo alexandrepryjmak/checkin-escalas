@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { ativarAvisos, consultarEstado, desativarAvisos, chaveParaBytes } from './avisos'
+import { ativarAvisos, consultarEstado, desativarAvisos, chaveParaBytes, textoResultadoTeste } from './avisos'
 import type { Dados } from './dados'
 
 // os testes valem para o app real (Supabase), não para a demonstração
@@ -131,5 +131,13 @@ describe('desativarAvisos', () => {
     const m = montar({ permissao: 'granted' })
     await desativarAvisos(m.dados)
     expect(m.dados.removerInscricaoPush).not.toHaveBeenCalled()
+  })
+})
+
+describe('textoResultadoTeste', () => {
+  it('diz quantos aparelhos receberam, no singular e no plural, e orienta quando nenhum recebeu', () => {
+    expect(textoResultadoTeste(1)).toBe('Aviso de teste enviado para 1 aparelho.')
+    expect(textoResultadoTeste(2)).toBe('Aviso de teste enviado para 2 aparelhos.')
+    expect(textoResultadoTeste(0)).toBe('Nenhum aparelho recebeu o aviso. Desative e ative os avisos de novo.')
   })
 })
