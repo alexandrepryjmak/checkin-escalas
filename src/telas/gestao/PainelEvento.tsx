@@ -19,7 +19,15 @@ export function PainelEvento() {
   const perfil = vinculoAtivo?.perfil
   if (!vinculoAtivo || (perfil !== 'admin' && perfil !== 'lider' && perfil !== 'consulta')) return <Navigate to="/" replace />
   // a chave refaz a tela quando muda o vínculo (outro perfil vê outros dados)
-  return <TelaPainel key={vinculoAtivo.id} igrejaId={vinculoAtivo.igrejaId} ministerioIdsDoLider={perfil === 'lider' ? vinculoAtivo.ministerioIds : null} />
+  // o cartão de avisos só aparece para quem recebe o resumo do líder (admin e líder); consulta não recebe
+  return (
+    <TelaPainel
+      key={vinculoAtivo.id}
+      igrejaId={vinculoAtivo.igrejaId}
+      ministerioIdsDoLider={perfil === 'lider' ? vinculoAtivo.ministerioIds : null}
+      mostrarAvisos={perfil === 'admin' || perfil === 'lider'}
+    />
+  )
 }
 
 type Base = { fuso: string; eventos: Evento[]; locais: Local[]; ministerios: Ministerio[]; pessoas: Pessoa[] }
@@ -37,7 +45,7 @@ function agruparOcorrencias(itens: ItemPresenca[]): Ocorrencia[] {
   return [...mapa.values()].sort((a, b) => a.inicio.getTime() - b.inicio.getTime())
 }
 
-function TelaPainel({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; ministerioIdsDoLider: string[] | null }) {
+function TelaPainel({ igrejaId, ministerioIdsDoLider, mostrarAvisos }: { igrejaId: string; ministerioIdsDoLider: string[] | null; mostrarAvisos: boolean }) {
   const dados = usarDados()
   const base = usarCarga<Base>(async () => {
     const [fuso, eventos, locais, ministerios, pessoas] = await Promise.all([
@@ -80,7 +88,7 @@ function TelaPainel({ igrejaId, ministerioIdsDoLider }: { igrejaId: string; mini
   return (
     <>
       <h2>Quem já chegou</h2>
-      <CartaoAvisos />
+      {mostrarAvisos && <CartaoAvisos />}
       <div className="filtros">
         <label className="campo">
           Data

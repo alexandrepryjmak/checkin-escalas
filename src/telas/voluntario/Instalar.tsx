@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { usarAvisos, usarInstalacao, type EstadoAvisos } from '../../cliente/avisos'
 import { usarSessao } from '../../cliente/sessao'
 
-const CHAVE_DISPENSADO = 'avisos-cartao-dispensado'
+// chave nova na versão 2: quem dispensou o cartão antigo ainda vê o cartão novo (estado claro e aviso de teste)
+const CHAVE_DISPENSADO = 'avisos-cartao-v2-dispensado'
 
 export const TEXTO_ESTADO: Record<EstadoAvisos, string> = {
   carregando: 'Verificando os avisos neste aparelho.',

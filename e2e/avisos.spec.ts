@@ -114,3 +114,20 @@ test('o cartão de avisos aparece para o líder em Quem já chegou, falando do r
   await cartao.getByRole('button', { name: 'Ativar avisos' }).click()
   await expect(cartao.getByText('Avisos ativos neste aparelho', { exact: true })).toBeVisible()
 })
+
+test('o perfil consulta não vê o cartão de avisos em Quem já chegou (não recebe o resumo)', async ({ page }) => {
+  await instalarNotificacaoControlada(page)
+  await page.goto('/?demo=1')
+  await page.getByLabel('Perfil de demonstração').selectOption('consulta')
+  await expect(page.getByRole('heading', { name: 'Quem já chegou', exact: true })).toBeVisible()
+  await page.waitForTimeout(500)
+  await expect(page.getByTestId('cartao-avisos')).toHaveCount(0)
+})
+
+test('quem dispensou o cartão da versão 1 ainda vê o cartão novo', async ({ page }) => {
+  await instalarNotificacaoControlada(page)
+  await page.addInitScript(() => localStorage.setItem('avisos-cartao-dispensado', '1'))
+  await page.goto('/?demo=1')
+  await page.getByLabel('Perfil de demonstração').selectOption('voluntario')
+  await expect(page.getByTestId('cartao-avisos')).toBeVisible()
+})
