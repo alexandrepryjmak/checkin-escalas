@@ -494,3 +494,38 @@ describe('dadosDemo, estrutura ministerial', () => {
     await expect(dadosDemo.excluirNivel('nivel-area')).rejects.toThrow('unidades')
   })
 })
+
+describe('dadosDemo, correções da estrutura', () => {
+  it('rebaixar ou desativar quem lidera unidade apaga a liderança, com registro; repromover não devolve', async () => {
+    await dadosDemo.adicionarLideranca(IGREJA_DEMO.id, 'unidade-culto', 'vinculo-demo-bruno')
+    const bruno = (await dadosDemo.listarPessoas(IGREJA_DEMO.id)).find((p) => p.id === 'vinculo-demo-bruno')!
+    await dadosDemo.atualizarPessoa(IGREJA_DEMO.id, bruno.id, { ...bruno, perfil: 'voluntario' })
+    expect((await dadosDemo.listarEstrutura(IGREJA_DEMO.id)).liderancas.some((l) => l.vinculoId === bruno.id)).toBe(false)
+    expect((await dadosDemo.listarLog(IGREJA_DEMO.id)).some((l) => l.acao.startsWith('Líder de unidade removido') && l.alvo === 'Bruno Lima, Culto')).toBe(true)
+    await dadosDemo.atualizarPessoa(IGREJA_DEMO.id, bruno.id, { ...bruno, perfil: 'lider' })
+    expect((await dadosDemo.listarEstrutura(IGREJA_DEMO.id)).liderancas.some((l) => l.vinculoId === bruno.id)).toBe(false)
+    await dadosDemo.adicionarLideranca(IGREJA_DEMO.id, 'unidade-culto', bruno.id)
+    await dadosDemo.desativarPessoa(bruno.id)
+    expect((await dadosDemo.listarEstrutura(IGREJA_DEMO.id)).liderancas.some((l) => l.vinculoId === bruno.id)).toBe(false)
+  })
+
+  it('o administrador põe e troca o tipo de um evento que já existe; os demais perfis não', async () => {
+    const ev = await dadosDemo.criarEvento(IGREJA_DEMO.id, 'Culto antigo')
+    await dadosDemo.definirTipoDoEvento(ev.id, 'tipo-evento-domingo')
+    expect((await dadosDemo.listarEventos(IGREJA_DEMO.id)).find((e) => e.id === ev.id)?.tipoEventoId).toBe('tipo-evento-domingo')
+    await dadosDemo.definirTipoDoEvento(ev.id, null)
+    expect((await dadosDemo.listarEventos(IGREJA_DEMO.id)).find((e) => e.id === ev.id)?.tipoEventoId).toBeNull()
+    await expect(dadosDemo.definirTipoDoEvento(ev.id, 'nao-existe')).rejects.toThrow('não existe')
+    definirPerfilDemo('lider')
+    await expect(dadosDemo.definirTipoDoEvento(ev.id, 'tipo-evento-domingo')).rejects.toThrow('Sem permissão')
+  })
+
+  it('alterar ou excluir o que não existe avisa sem permissão, como no Supabase', async () => {
+    await expect(dadosDemo.excluirNivel('x')).rejects.toThrow('Sem permissão')
+    await expect(dadosDemo.excluirUnidade('x')).rejects.toThrow('Sem permissão')
+    await expect(dadosDemo.removerLideranca('x')).rejects.toThrow('Sem permissão')
+    await expect(dadosDemo.excluirFuncao('x')).rejects.toThrow('Sem permissão')
+    await expect(dadosDemo.excluirTipo('escala', 'x')).rejects.toThrow('Sem permissão')
+    await expect(dadosDemo.renomearTipo('escala', 'x', 'Outro')).rejects.toThrow('Sem permissão')
+  })
+})

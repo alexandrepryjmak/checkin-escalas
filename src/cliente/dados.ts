@@ -114,6 +114,8 @@ export interface Dados {
   criarEvento(igrejaId: string, nome: string, tipoEventoId?: string | null): Promise<Evento>
   /** Só o administrador. */
   renomearEvento(id: string, nome: string): Promise<void>
+  /** Só o administrador: põe, troca ou tira (nulo) o tipo de um evento que já existe. */
+  definirTipoDoEvento(id: string, tipoEventoId: string | null): Promise<void>
   /** Só o administrador; apaga também as escalas do evento. */
   excluirEvento(id: string): Promise<void>
   /** Itens que ainda não terminaram em `desde` (fim >= desde), do mais cedo ao mais tarde. */

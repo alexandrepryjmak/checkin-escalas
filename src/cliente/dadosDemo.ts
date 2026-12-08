@@ -169,6 +169,19 @@ function exigirOutroAdmin(id: string, perfil: Perfil, ativo: boolean): void {
   if (verificarUltimoAdmin(gestao.pessoas, id, { perfil, ativo })) throw new Error(MENSAGEM_ULTIMO_ADMIN)
 }
 
+/**
+ * Como o gatilho vinculos_apagar_liderancas (0015): quem fica inativo ou sem perfil líder ou administrador
+ * perde as lideranças de unidade, com uma linha no Registro por unidade.
+ */
+function apagarLiderancasSemPerfil(p: Pessoa): void {
+  if (p.ativo && (p.perfil === 'lider' || p.perfil === 'admin')) return
+  for (const l of gestao.liderancas.filter((x) => x.vinculoId === p.id)) {
+    const unidade = gestao.unidades.find((u) => u.id === l.unidadeId)?.nome ?? ''
+    gestao.log.push({ id: novoId('log'), em: new Date().toISOString(), quem: PESSOAS_DEMO[perfilAtual].nome, acao: 'Líder de unidade removido (perfil ou pessoa desativada)', alvo: `${p.nome}, ${unidade}` })
+  }
+  gestao.liderancas = gestao.liderancas.filter((x) => x.vinculoId !== p.id)
+}
+
 /** Ministério de outra igreja ou inexistente é recusado, como em salvar_pessoa. */
 function conferirMinisterios(ids: string[]): void {
   if (ids.some((m) => !gestao.ministerios.some((x) => x.id === m))) throw new Error('Ministério inexistente')
@@ -223,6 +236,11 @@ const leGestao = () => perfilAtual === 'admin' || perfilAtual === 'lider' || per
 
 function exigirAdmin(): void {
   if (perfilAtual !== 'admin') throw new Error(SEM_PERMISSAO)
+}
+
+/** Como exigirLinha no Supabase: alterar ou excluir o que não existe (ou não se pode ver) avisa sem permissão. */
+function exigirExistente(lista: { id: string }[], id: string): void {
+  if (!lista.some((x) => x.id === id)) throw new Error(SEM_PERMISSAO)
 }
 
 /** Nome repetido sem diferenciar caixa nem espaços das pontas, como os índices únicos do banco. */
@@ -473,6 +491,7 @@ export const dadosDemo: Dados = {
   },
   async excluirNivel(id) {
     exigirAdmin()
+    exigirExistente(gestao.niveis, id)
     if (gestao.unidades.some((u) => u.nivelId === id)) throw new Error(MSG_NIVEL_EM_USO)
     gestao.niveis = gestao.niveis.filter((n) => n.id !== id)
   },
@@ -491,6 +510,7 @@ export const dadosDemo: Dados = {
   },
   async excluirUnidade(id) {
     exigirAdmin()
+    exigirExistente(gestao.unidades, id)
     if (gestao.unidades.some((u) => u.paiId === id) || gestao.ministerios.some((m) => m.unidadeId === id)) throw new Error(MSG_UNIDADE_OCUPADA)
     gestao.unidades = gestao.unidades.filter((u) => u.id !== id)
     gestao.liderancas = gestao.liderancas.filter((l) => l.unidadeId !== id)
@@ -507,6 +527,7 @@ export const dadosDemo: Dados = {
   },
   async removerLideranca(id) {
     exigirAdmin()
+    exigirExistente(gestao.liderancas, id)
     gestao.liderancas = gestao.liderancas.filter((l) => l.id !== id)
   },
 
@@ -551,11 +572,13 @@ export const dadosDemo: Dados = {
   },
   async renomearTipo(tipo, id, nome) {
     exigirAdmin()
+    exigirExistente(gestao.tipos[tipo], id)
     if (nomeRepetido(gestao.tipos[tipo], nome, id)) throw new Error('Já existe um tipo com este nome.')
     gestao.tipos[tipo] = gestao.tipos[tipo].map((t) => (t.id === id ? { id, nome: nome.trim() } : t))
   },
   async excluirTipo(tipo, id) {
     exigirAdmin()
+    exigirExistente(gestao.tipos[tipo], id)
     const emUso = tipo === 'evento' ? gestao.eventos.some((e) => e.tipoEventoId === id) : gestao.itens.some((i) => i.tipoEscalaId === id)
     if (emUso) throw new Error(MSG_TIPO_EM_USO)
     gestao.tipos[tipo] = gestao.tipos[tipo].filter((t) => t.id !== id)
@@ -578,11 +601,15 @@ export const dadosDemo: Dados = {
     gestao.pessoas = gestao.pessoas.map((p) =>
       p.id === id ? { id, ...pessoa, email: normalizarEmail(pessoa.email), ministerioIds: [...pessoa.ministerioIds] } : p,
     )
+    const atualizada = gestao.pessoas.find((p) => p.id === id)
+    if (atualizada) apagarLiderancasSemPerfil(atualizada)
   },
   async desativarPessoa(id) {
     const atual = gestao.pessoas.find((p) => p.id === id)
     if (atual) exigirOutroAdmin(id, atual.perfil, false)
     gestao.pessoas = gestao.pessoas.map((p) => (p.id === id ? { ...p, ativo: false } : p))
+    const desativada = gestao.pessoas.find((p) => p.id === id)
+    if (desativada) apagarLiderancasSemPerfil(desativada)
   },
   async importarPessoas(_igrejaId, linhas): Promise<ResultadoImportacao> {
     // espelha a função importar_pessoas do banco: tudo ou nada, ministérios só para quem entra
@@ -641,6 +668,12 @@ export const dadosDemo: Dados = {
   async renomearEvento(id, nome) {
     if (perfilAtual !== 'admin') throw new Error(SEM_PERMISSAO)
     gestao.eventos = gestao.eventos.map((e) => (e.id === id ? { ...e, nome: nome.trim() } : e))
+  },
+  async definirTipoDoEvento(id, tipoEventoId) {
+    if (perfilAtual !== 'admin') throw new Error(SEM_PERMISSAO)
+    if (!gestao.eventos.some((e) => e.id === id)) throw new Error(SEM_PERMISSAO)
+    if (tipoEventoId !== null && !gestao.tipos.evento.some((t) => t.id === tipoEventoId)) throw new Error('O tipo de evento escolhido não existe nesta igreja.')
+    gestao.eventos = gestao.eventos.map((e) => (e.id === id ? { ...e, tipoEventoId } : e))
   },
   async excluirEvento(id) {
     if (perfilAtual !== 'admin') throw new Error(SEM_PERMISSAO)

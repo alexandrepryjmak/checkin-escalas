@@ -10,7 +10,7 @@ import type { ItemPresenca } from '../shared/painel'
 import { aceiteValido, VERSAO_TERMO } from '../shared/termo'
 import { MSG_DONO_ADMIN, type IgrejaPlataforma, type NovaIgreja, type NumerosIgreja } from '../shared/plataforma'
 import {
-  MSG_FUNCAO_EM_USO, MSG_LIDER_PERFIL, MSG_NIVEL_EM_USO, MSG_TIPO_EM_USO, MSG_UNIDADE_OCUPADA,
+  MSG_CICLO, MSG_FUNCAO_EM_USO, MSG_LIDER_PERFIL, MSG_PAI_INEXISTENTE, MSG_NIVEL_EM_USO, MSG_TIPO_EM_USO, MSG_UNIDADE_OCUPADA,
   type Classificacao, type Funcao, type Lideranca, type Nivel, type NovaUnidade, type TipoClassificacao, type Unidade,
 } from '../shared/estrutura'
 import type { Dados } from './dados'
@@ -46,20 +46,35 @@ function conferirMinisterio(erro: Falha): void {
 
 const SEM_PERMISSAO = 'Sem permissão para esta ação'
 
+/** Mensagens dos gatilhos da 0015 (23514): já são as da tela e passam como vieram. */
+const MENSAGENS_DOS_GATILHOS = [MSG_CICLO, MSG_PAI_INEXISTENTE, MSG_LIDER_PERFIL]
+
 /**
- * Erros da estrutura, funções e tipos em mensagem de tela: nome repetido (23505), em uso ou referência
- * inválida (23503), regra do gatilho (23514, a mensagem do banco já é a da tela) e falta de permissão.
+ * Erros da estrutura, funções e tipos em mensagem de tela, cada um pela causa certa:
+ *  23505 nome repetido; 23503 pela restrição que falhou (`restricoes`: trecho do nome da restrição para a
+ *  mensagem) ou, nas exclusões, "em uso" (`emUso`); 23514 só as mensagens conhecidas dos gatilhos; 42501 sem
+ *  permissão. O resto segue como erro com contexto.
  */
-function falhouCadastro(contexto: string, erro: Falha, mensagens: { repetido?: string; emUso?: string } = {}): void {
+function falhouCadastro(
+  contexto: string,
+  erro: Falha,
+  mensagens: { repetido?: string; emUso?: string; restricoes?: Record<string, string> } = {},
+): void {
   if (!erro) return
   if (erro.code === '23505' && mensagens.repetido) throw new Error(mensagens.repetido)
-  if (erro.code === '23503' && mensagens.emUso) throw new Error(mensagens.emUso)
-  if (erro.code === '23514') throw new Error(erro.message.includes('líder') ? MSG_LIDER_PERFIL : erro.message)
+  if (erro.code === '23503') {
+    for (const [restricao, mensagem] of Object.entries(mensagens.restricoes ?? {})) if (erro.message.includes(restricao)) throw new Error(mensagem)
+    if (mensagens.emUso) throw new Error(mensagens.emUso)
+  }
+  if (erro.code === '23514') {
+    const conhecida = MENSAGENS_DOS_GATILHOS.find((m) => erro.message.includes(m))
+    if (conhecida) throw new Error(conhecida)
+  }
   if (erro.code === '42501') throw new Error(SEM_PERMISSAO)
   falhou(contexto, erro)
 }
 
-/** Update que não volta linha nenhuma: a segurança por linha não deixou (ou o registro sumiu). */
+/** Update ou exclusão que não volta linha nenhuma: a segurança por linha não deixou (ou o registro sumiu). */
 function exigirLinha(linhas: unknown[] | null): void {
   if (!linhas || linhas.length === 0) throw new Error(SEM_PERMISSAO)
 }
@@ -426,7 +441,7 @@ export const dadosSupabase: Dados = {
 
   async definirUnidadeDoMinisterio(ministerioId, unidadeId) {
     const { data, error } = await obterCliente().from('ministerios').update({ unidade_id: unidadeId }).eq('id', ministerioId).select('id')
-    falhouCadastro('ministerios', error, { emUso: 'A unidade escolhida não existe nesta igreja.' })
+    falhouCadastro('ministerios', error, { restricoes: { ministerios_unidade_fk: 'A unidade escolhida não existe nesta igreja.' } })
     exigirLinha(data)
   },
 
@@ -460,8 +475,9 @@ export const dadosSupabase: Dados = {
   },
 
   async excluirNivel(id) {
-    const { error } = await obterCliente().from('niveis').delete().eq('id', id)
+    const { data, error } = await obterCliente().from('niveis').delete().eq('id', id).select('id')
     falhouNivel(error)
+    exigirLinha(data)
   },
 
   async criarUnidade(igrejaId, unidade) {
@@ -470,19 +486,20 @@ export const dadosSupabase: Dados = {
       .insert({ igreja_id: igrejaId, ...colunasUnidade(unidade) })
       .select('id, nivel_id, pai_id, nome')
       .single()
-    falhouCadastro('unidades', error, { repetido: MSG_UNIDADE_REPETIDA, emUso: 'O nível escolhido não existe nesta igreja.' })
+    falhouCadastro('unidades', error, { repetido: MSG_UNIDADE_REPETIDA, restricoes: { unidades_nivel: 'O nível escolhido não existe nesta igreja.', unidades_pai: MSG_PAI_INEXISTENTE } })
     return paraUnidade(data as LinhaUnidade)
   },
 
   async atualizarUnidade(id, unidade) {
     const { data, error } = await obterCliente().from('unidades').update(colunasUnidade(unidade)).eq('id', id).select('id')
-    falhouCadastro('unidades', error, { repetido: MSG_UNIDADE_REPETIDA, emUso: 'O nível escolhido não existe nesta igreja.' })
+    falhouCadastro('unidades', error, { repetido: MSG_UNIDADE_REPETIDA, restricoes: { unidades_nivel: 'O nível escolhido não existe nesta igreja.', unidades_pai: MSG_PAI_INEXISTENTE } })
     exigirLinha(data)
   },
 
   async excluirUnidade(id) {
-    const { error } = await obterCliente().from('unidades').delete().eq('id', id)
+    const { data, error } = await obterCliente().from('unidades').delete().eq('id', id).select('id')
     falhouCadastro('unidades', error, { emUso: MSG_UNIDADE_OCUPADA })
+    exigirLinha(data)
   },
 
   async adicionarLideranca(igrejaId, unidadeId, vinculoId) {
@@ -491,14 +508,18 @@ export const dadosSupabase: Dados = {
       .insert({ igreja_id: igrejaId, unidade_id: unidadeId, vinculo_id: vinculoId })
       .select('id, unidade_id, vinculo_id')
       .single()
-    falhouCadastro('liderancas', error, { repetido: 'Esta pessoa já lidera esta unidade.', emUso: MSG_LIDER_PERFIL })
+    falhouCadastro('liderancas', error, {
+      repetido: 'Esta pessoa já lidera esta unidade.',
+      restricoes: { liderancas_unidade: 'A unidade não existe nesta igreja.', liderancas_vinculo: 'A pessoa não é desta igreja.' },
+    })
     const l = data as { id: string; unidade_id: string; vinculo_id: string }
     return { id: l.id, unidadeId: l.unidade_id, vinculoId: l.vinculo_id }
   },
 
   async removerLideranca(id) {
-    const { error } = await obterCliente().from('liderancas').delete().eq('id', id)
+    const { data, error } = await obterCliente().from('liderancas').delete().eq('id', id).select('id')
     falhouCadastro('liderancas', error)
+    exigirLinha(data)
   },
 
   async listarFuncoes(igrejaId) {
@@ -525,8 +546,9 @@ export const dadosSupabase: Dados = {
   },
 
   async excluirFuncao(id) {
-    const { error } = await obterCliente().from('funcoes').delete().eq('id', id)
+    const { data, error } = await obterCliente().from('funcoes').delete().eq('id', id).select('id')
     falhouCadastro('funcoes', error, { emUso: MSG_FUNCAO_EM_USO })
+    exigirLinha(data)
   },
 
   async listarTipos(igrejaId, tipo) {
@@ -548,8 +570,9 @@ export const dadosSupabase: Dados = {
   },
 
   async excluirTipo(tipo, id) {
-    const { error } = await obterCliente().from(TABELA_TIPO[tipo]).delete().eq('id', id)
+    const { data, error } = await obterCliente().from(TABELA_TIPO[tipo]).delete().eq('id', id).select('id')
     falhouCadastro(TABELA_TIPO[tipo], error, { emUso: MSG_TIPO_EM_USO })
+    exigirLinha(data)
   },
 
   async listarPessoas(igrejaId) {
@@ -647,13 +670,19 @@ export const dadosSupabase: Dados = {
       .insert({ igreja_id: igrejaId, nome: nome.trim(), tipo_evento_id: tipoEventoId })
       .select('id, nome, repete_semanal, tipo_evento_id')
       .single()
-    falhouCadastro('eventos', error, { emUso: 'O tipo de evento escolhido não existe nesta igreja.' })
+    falhouCadastro('eventos', error, { restricoes: { eventos_tipo_evento_fk: 'O tipo de evento escolhido não existe nesta igreja.' } })
     return paraEvento(data as LinhaEvento)
   },
 
   async renomearEvento(id, nome) {
     const { error } = await obterCliente().from('eventos').update({ nome: nome.trim() }).eq('id', id)
     falhou('eventos', error)
+  },
+
+  async definirTipoDoEvento(id, tipoEventoId) {
+    const { data, error } = await obterCliente().from('eventos').update({ tipo_evento_id: tipoEventoId }).eq('id', id).select('id')
+    falhouCadastro('eventos', error, { restricoes: { eventos_tipo_evento_fk: 'O tipo de evento escolhido não existe nesta igreja.' } })
+    exigirLinha(data)
   },
 
   async excluirEvento(id) {
@@ -696,7 +725,12 @@ export const dadosSupabase: Dados = {
         { onConflict: 'vinculo_id,evento_id,local_id,inicio', ignoreDuplicates: true },
       )
       .select('id')
-    falhouCadastro('itens_escala', error, { emUso: 'A função escolhida não é deste ministério.' })
+    falhouCadastro('itens_escala', error, {
+      restricoes: {
+        itens_escala_funcao_fk: 'A função escolhida não é deste ministério.',
+        itens_escala_tipo_escala_fk: 'O tipo de escala escolhido não existe nesta igreja.',
+      },
+    })
     const criados = (data ?? []).length
     return { criados, jaEscalados: itens.length - criados }
   },
