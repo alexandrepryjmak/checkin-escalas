@@ -61,6 +61,11 @@ export function criarBancoAvisosMemoria(): BancoAvisosMemoria {
       c[campo] = new Date(em)
       return true
     },
+    async reivindicarVarios(itemIds, tipo, em) {
+      const ganhos: string[] = []
+      for (const id of itemIds) if (await b.reivindicar(id, tipo, em)) ganhos.push(id)
+      return ganhos
+    },
     async reivindicarResumo(grupo) {
       const chave = chaveResumo(grupo.eventoId, grupo.ministerioId, grupo.inicio)
       if (b.resumosEnviados.has(chave)) return false

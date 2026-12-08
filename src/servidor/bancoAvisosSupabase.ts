@@ -113,6 +113,24 @@ export function criarBancoAvisosSupabase(cliente: Cliente = criarClienteServico(
       return (linhas ?? []).length === 1
     },
 
+    async reivindicarVarios(itemIds, tipo, em) {
+      if (itemIds.length === 0) return []
+      const campo = COLUNA_DO_AVISO[tipo]
+      // atualização condicional em lotes de 100 ids (os escalados de uma escala nova cabem num pedido só: até 12 semanas)
+      const ganhos: string[] = []
+      for (let i = 0; i < itemIds.length; i += LOTE) {
+        const { data: linhas, error } = await cliente
+          .from('itens_escala')
+          .update({ [campo]: em.toISOString() })
+          .in('id', itemIds.slice(i, i + LOTE))
+          .is(campo, null)
+          .select('id')
+        falhou('itens_escala', error)
+        ganhos.push(...((linhas ?? []) as { id: string }[]).map((l) => l.id))
+      }
+      return ganhos
+    },
+
     async reivindicarResumo(grupo, em) {
       // a chave única (evento, ministério, início) decide: quem chega depois recebe a lista vazia
       const { data: linhas, error } = await cliente

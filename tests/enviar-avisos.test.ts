@@ -393,7 +393,7 @@ describe('enviarAvisos: avisos da versão 2', () => {
       await enviarAvisos(banco, enviar, h('19:00'))
       const resumos = envios.filter((e) => e.carga.titulo === 'Quem já chegou')
       expect(resumos.map((e) => e.endpoint).sort()).toEqual(['https://push.exemplo.com/admin', 'https://push.exemplo.com/lider'])
-      expect(resumos[0].carga.corpo).toBe('Culto de domingo, Louvor: 1 de 7 confirmaram a chegada. Falta confirmar: Bruno, Carla, Davi, Elisa, Fábio e mais 1')
+      expect(resumos[0].carga.corpo).toBe('Culto de domingo, Louvor: 1 de 7 confirmaram a chegada. Sem confirmação: Bruno, Carla, Davi, Elisa, Fábio e mais 1')
       expect(resumos[0].carga.url).toBe('/painel')
       expect(resumos[0].ttl).toBe(900)
       const segunda = remetente()
@@ -412,8 +412,141 @@ describe('enviarAvisos: avisos da versão 2', () => {
       banco.candidatos[6].vinculoAtivo = false
       const { enviar, envios } = remetente()
       await enviarAvisos(banco, enviar, h('19:00'))
-      expect(envios.find((e) => e.carga.titulo === 'Quem já chegou')?.carga.corpo).toBe('Culto de domingo, Louvor: 1 de 6 confirmaram a chegada. Falta confirmar: Bruno, Carla, Davi, Elisa, Fábio')
+      expect(envios.find((e) => e.carga.titulo === 'Quem já chegou')?.carga.corpo).toBe('Culto de domingo, Louvor: 1 de 6 confirmaram a chegada. Sem confirmação: Bruno, Carla, Davi, Elisa, Fábio')
     })
+
+    it('o texto não usa "falta" (vocabulário de chegada)', async () => {
+      const { enviar, envios } = remetente()
+      await enviarAvisos(banco, enviar, h('19:00'))
+      expect(envios.find((e) => e.carga.titulo === 'Quem já chegou')?.carga.corpo).not.toMatch(/falta/i)
+    })
+
+    it('se nenhum envio deu certo, o resumo não fica marcado e sai na rodada seguinte', async () => {
+      const falha = remetente({ 'https://push.exemplo.com/lider': { ok: false, status: 500 }, 'https://push.exemplo.com/admin': { ok: false, status: 500 } })
+      await enviarAvisos(banco, falha.enviar, h('19:00'))
+      expect(banco.resumosEnviados.size).toBe(0)
+      const segunda = remetente()
+      await enviarAvisos(banco, segunda.enviar, h('19:01'))
+      expect(segunda.envios.filter((e) => e.carga.titulo === 'Quem já chegou')).toHaveLength(2)
+      expect(banco.resumosEnviados.size).toBe(1)
+    })
+
+    it('basta um destinatário receber para o resumo ficar marcado', async () => {
+      const { enviar } = remetente({ 'https://push.exemplo.com/admin': { ok: false, status: 500 } })
+      await enviarAvisos(banco, enviar, h('19:00'))
+      expect(banco.resumosEnviados.size).toBe(1)
+    })
+
+    it('sem destinatário com aviso ativo, o resumo fica marcado para não voltar a cada minuto', async () => {
+      banco.inscricoes.length = 0
+      const { enviar, envios } = remetente()
+      await enviarAvisos(banco, enviar, h('19:00'))
+      expect(envios).toHaveLength(0)
+      expect(banco.resumosEnviados.size).toBe(1)
+    })
+
+    it('se os dados do resumo não carregam, nada fica marcado', async () => {
+      banco.carregarResumo = async () => {
+        throw new Error('rede caiu')
+      }
+      const { enviar } = remetente()
+      const r = await enviarAvisos(banco, enviar, h('19:00'))
+      expect(r.falhas).toBeGreaterThan(0)
+      expect(banco.resumosEnviados.size).toBe(0)
+    })
+  })
+})
+
+describe('enviarAvisos: prioridade, paralelismo e orçamento de tempo', () => {
+  // vésperas de amanhã (sábado 18h) para muitas pessoas e, no mesmo minuto, um aviso de entrada da hora
+  const sabado18h = new Date('2026-12-12T21:00:00Z')
+  function encher(vesperas: number) {
+    banco.candidatos.length = 0
+    banco.inscricoes.length = 0
+    for (let i = 0; i < vesperas; i++) {
+      banco.candidatos.push({ ...item(), id: `vespera-${String(i).padStart(3, '0')}`, eventoId: `ev-${i}`, usuarioId: `u-${i}`, vinculoAtivo: true, igrejaAtiva: true,
+        eventoNome: 'Culto de domingo', localNome: 'Templo', escalaAlterada: false, inicio: h('19:00', 13), fim: h('21:00', 13) })
+      banco.inscricoes.push({ usuarioId: `u-${i}`, ...assin(`aparelho-${i}`) })
+    }
+    // culto de sábado às 18h10: aviso de entrada às 18h00
+    banco.candidatos.push({ ...item(), id: 'zz-entrada', eventoId: 'ev-sabado', usuarioId: DIEGO, vinculoAtivo: true, igrejaAtiva: true,
+      eventoNome: 'Culto de jovens', localNome: 'Templo', escalaAlterada: false, inicio: new Date('2026-12-12T21:10:00Z'), fim: new Date('2026-12-12T23:00:00Z') })
+    banco.inscricoes.push({ usuarioId: DIEGO, ...assin('diego-celular') })
+  }
+
+  it('os avisos da hora saem antes da véspera', async () => {
+    encher(30)
+    const { enviar, envios } = remetente()
+    await enviarAvisos(banco, enviar, sabado18h, { paralelos: 1 })
+    expect(envios).toHaveLength(31)
+    expect(envios[0].carga.tag).toBe('entrada:zz-entrada')
+  })
+
+  it('no máximo 5 envios ao mesmo tempo', async () => {
+    encher(30)
+    let emVoo = 0
+    let maximo = 0
+    const enviar: EnviarPush = async () => {
+      emVoo++
+      maximo = Math.max(maximo, emVoo)
+      await new Promise((r) => setTimeout(r, 2))
+      emVoo--
+      return { ok: true }
+    }
+    const r = await enviarAvisos(banco, enviar, sabado18h)
+    expect(r.enviados).toBe(31)
+    expect(maximo).toBeLessThanOrEqual(5)
+    expect(maximo).toBeGreaterThan(1)
+  })
+
+  it('esgotado o orçamento de tempo, o resto fica para o próximo tique sem marca, e o que tem marca foi enviado', async () => {
+    encher(30)
+    let relogio = 0
+    const reivindicar = banco.reivindicar
+    banco.reivindicar = async (...a) => {
+      relogio += 1000 // cada aviso "custa" 1 s
+      return reivindicar(...a)
+    }
+    const { enviar, envios } = remetente()
+    await enviarAvisos(banco, enviar, sabado18h, { paralelos: 1, orcamentoMs: 7000, relogio: () => relogio })
+    expect(envios.length).toBeGreaterThan(0)
+    expect(envios.length).toBeLessThan(31)
+    expect(envios[0].carga.tag).toBe('entrada:zz-entrada')
+    const marcados = banco.candidatos.filter((c) => c.avisoVesperaEm !== null || c.avisoEntradaEm !== null).map((c) => c.id).sort()
+    const enviados = envios.map((e) => e.carga.tag.split(':')[1]).sort()
+    expect(marcados).toEqual(enviados)
+    // a rodada seguinte continua de onde parou
+    relogio = 0
+    const segunda = remetente()
+    await enviarAvisos(banco, segunda.enviar, new Date(sabado18h.getTime() + 60_000))
+    expect(envios.length + segunda.envios.length).toBe(31)
+  })
+
+  it('escalados de uma pessoa são reivindicados e enviados juntos: interrompido antes, nenhum fica marcado', async () => {
+    banco.candidatos.length = 0
+    const sabado10h = new Date('2026-12-12T13:00:00Z')
+    for (const pessoa of ['a', 'b', 'c']) {
+      for (let semana = 0; semana < 12; semana++) {
+        banco.candidatos.push({ ...item(), id: `${pessoa}-${semana}`, eventoId: `ev-${pessoa}-${semana}`, usuarioId: `u-${pessoa}`, vinculoAtivo: true, igrejaAtiva: true,
+          eventoNome: 'Culto de domingo', localNome: 'Templo', escalaAlterada: false, avisoEscaladoEm: null, criadoEm: new Date('2026-12-12T12:00:00Z'),
+          inicio: h('19:00', 13 + 7 * semana), fim: h('21:00', 13 + 7 * semana) })
+      }
+      banco.inscricoes.push({ usuarioId: `u-${pessoa}`, ...assin(`aparelho-${pessoa}`) })
+    }
+    let relogio = 0
+    const varios = banco.reivindicarVarios
+    banco.reivindicarVarios = async (...a) => {
+      relogio += 4000
+      return varios(...a)
+    }
+    const { enviar, envios } = remetente()
+    await enviarAvisos(banco, enviar, sabado10h, { paralelos: 1, orcamentoMs: 7000, relogio: () => relogio })
+    expect(envios).toHaveLength(2)
+    expect(envios.every((e) => e.carga.titulo === 'Você foi escalado em 12 datas')).toBe(true)
+    const pessoasMarcadas = new Set(banco.candidatos.filter((c) => c.avisoEscaladoEm !== null).map((c) => c.usuarioId))
+    expect(pessoasMarcadas.size).toBe(2)
+    for (const p of pessoasMarcadas) expect(banco.candidatos.filter((c) => c.usuarioId === p).every((c) => c.avisoEscaladoEm !== null)).toBe(true)
+    expect(banco.candidatos.filter((c) => c.avisoEscaladoEm === null)).toHaveLength(12)
   })
 })
 

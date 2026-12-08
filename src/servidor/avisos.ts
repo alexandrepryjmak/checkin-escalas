@@ -45,7 +45,12 @@ export interface BancoAvisos {
   carregarDetalhes(itemIds: string[]): Promise<CandidatoAviso[]>
   /** Reivindica o aviso de forma atômica: grava a marca só se ainda estava vazia. Devolve se foi esta chamada que ganhou. */
   reivindicar(itemId: string, tipo: TipoAvisoPessoal, em: Date): Promise<boolean>
-  /** Reivindica o resumo do grupo (resumos_lider, único por evento, ministério e início). */
+  /** Reivindica vários itens numa ida só (os escalados de uma pessoa). Devolve os ids que esta chamada ganhou. */
+  reivindicarVarios(itemIds: string[], tipo: TipoAvisoPessoal, em: Date): Promise<string[]>
+  /**
+   * Marca o resumo do grupo como enviado (resumos_lider, único por evento, ministério e início). Chamada só
+   * depois do envio: devolve falso se outra rodada já marcou.
+   */
   reivindicarResumo(grupo: GrupoResumo, em: Date): Promise<boolean>
   carregarResumo(grupo: GrupoResumo): Promise<DadosResumo>
   listarInscricoes(usuarioId: string): Promise<Inscricao[]>
@@ -144,7 +149,10 @@ export function montarCargaEscaladoAgrupado(itens: CandidatoAviso[]): CargaAviso
 /** Quantos nomes o resumo do líder mostra antes de "e mais K". */
 export const MAX_NOMES_RESUMO = 5
 
-/** "<evento>, <ministério>: N de M confirmaram a chegada. Falta confirmar: nomes" (até 5 nomes, depois "e mais K"). */
+/**
+ * "<evento>, <ministério>: N de M confirmaram a chegada. Sem confirmação: nomes" (até 5 nomes, depois "e mais K").
+ * O plano dizia "Falta confirmar"; o vocabulário de chegada não usa "falta" (decisão do controlador, 08/12/2026).
+ */
 export function montarCargaResumo(d: DadosResumo, grupo: GrupoResumo, itemId: string): CargaAviso {
   const chegaram = d.pessoas.filter((p) => p.entrada === 'presente' || p.entrada === 'atrasado').length
   const faltam = d.pessoas
@@ -156,15 +164,20 @@ export function montarCargaResumo(d: DadosResumo, grupo: GrupoResumo, itemId: st
     const mostrados = faltam.slice(0, MAX_NOMES_RESUMO)
     const resto = faltam.length - mostrados.length
     const lista = resto > 0 ? `${mostrados.join(', ')} e mais ${resto}` : mostrados.join(', ')
-    corpo += ` Falta confirmar: ${lista}`
+    corpo += ` Sem confirmação: ${lista}`
   }
   return { titulo: 'Quem já chegou', corpo, url: '/painel', tag: `resumo_lider:${chaveResumo(grupo.eventoId, grupo.ministerioId, grupo.inicio)}:${itemId}` }
 }
 
-/** Manda uma carga a todos os aparelhos de um usuário. Falha de um aparelho não para os outros. */
-async function enviarParaUsuario(banco: BancoAvisos, enviar: EnviarPush, usuarioId: string, carga: CargaAviso, ttl: number, resumo: ResumoAvisos) {
+/** Manda uma carga a todos os aparelhos de um usuário. Falha de um aparelho não para os outros. Devolve quantos receberam. */
+async function enviarParaUsuario(banco: BancoAvisos, enviar: EnviarPush, usuarioId: string, carga: CargaAviso, ttl: number, resumo: ResumoAvisos): Promise<number> {
   const inscricoes = await banco.listarInscricoes(usuarioId)
+  return enviarParaInscricoes(banco, enviar, inscricoes, carga, ttl, resumo)
+}
+
+async function enviarParaInscricoes(banco: BancoAvisos, enviar: EnviarPush, inscricoes: Inscricao[], carga: CargaAviso, ttl: number, resumo: ResumoAvisos): Promise<number> {
   const texto = JSON.stringify(carga)
+  let receberam = 0
   await Promise.all(
     inscricoes.map(async (inscricao) => {
       let r: ResultadoPush
@@ -175,6 +188,7 @@ async function enviarParaUsuario(banco: BancoAvisos, enviar: EnviarPush, usuario
       }
       if (r.ok) {
         resumo.enviados++
+        receberam++
       } else if (r.status === 404 || r.status === 410) {
         // o aparelho não existe mais: apagar evita insistir em endpoint morto
         await banco.removerInscricao(inscricao.endpoint)
@@ -184,59 +198,128 @@ async function enviarParaUsuario(banco: BancoAvisos, enviar: EnviarPush, usuario
       }
     }),
   )
+  return receberam
+}
+
+/** Envios simultâneos por rodada. */
+export const PARALELOS_POR_RODADA = 5
+/**
+ * Tempo que a rodada pode gastar começando trabalho novo. A função síncrona da Netlify tem 10 s: o que não
+ * começou até aqui fica para o próximo tique, sem marca (a seleção do banco devolve de novo).
+ */
+export const ORCAMENTO_RODADA_MS = 7000
+
+/** Ordem de envio: primeiro o que é da hora, depois o que pode esperar. */
+const PRIORIDADE: Record<TipoAviso, number> = { entrada: 0, reforco: 0, saida: 0, resumo_lider: 0, vespera: 1, escalado: 2 }
+
+export type OpcoesRodada = {
+  paralelos?: number
+  orcamentoMs?: number
+  /** Relógio em ms para o orçamento (os testes trocam por um relógio falso). */
+  relogio?: () => number
+}
+
+/** Roda as tarefas na ordem dada, com no máximo `paralelos` ao mesmo tempo, enquanto `podeComecar` deixar. */
+async function executarComLimite(tarefas: (() => Promise<void>)[], paralelos: number, podeComecar: () => boolean): Promise<void> {
+  let proxima = 0
+  const trabalhador = async () => {
+    while (proxima < tarefas.length && podeComecar()) {
+      const tarefa = tarefas[proxima++]
+      await tarefa()
+    }
+  }
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(paralelos, tarefas.length)) }, trabalhador))
 }
 
 /**
- * Uma rodada do notificador. Cada aviso é reivindicado no banco antes do envio, então duas rodadas
- * sobrepostas nunca mandam o mesmo aviso duas vezes. Quem não tem aparelho cadastrado é pulado (o aviso
- * fica reivindicado; a pessoa ainda pode abrir o app). Vários avisos de escalado da mesma pessoa na mesma
- * rodada viram um só. Não registra nada pessoal.
+ * Uma rodada do notificador. Cada aviso pessoal é reivindicado no banco logo antes do envio (duas rodadas
+ * sobrepostas nunca mandam o mesmo aviso duas vezes); os escalados de uma pessoa são reivindicados juntos,
+ * numa ida só, e mandados num aviso agrupado em seguida. O resumo do líder só é marcado depois de chegar a
+ * pelo menos um destinatário, ou quando ninguém tem aviso ativo. A rodada manda primeiro o que é da hora
+ * (entrada, reforço, saída, resumo), depois véspera e escalado, com paralelismo limitado e um orçamento de
+ * tempo: o que não começou fica para o próximo tique, sem marca. Quem não tem aparelho é pulado (o aviso
+ * pessoal fica reivindicado; a pessoa ainda pode abrir o app). Não registra nada pessoal.
  */
-export async function enviarAvisos(banco: BancoAvisos, enviar: EnviarPush, agora: Date): Promise<ResumoAvisos> {
+export async function enviarAvisos(banco: BancoAvisos, enviar: EnviarPush, agora: Date, opcoes: OpcoesRodada = {}): Promise<ResumoAvisos> {
+  const relogio = opcoes.relogio ?? Date.now
+  const inicioRodada = relogio()
+  const orcamento = opcoes.orcamentoMs ?? ORCAMENTO_RODADA_MS
+  const podeComecar = () => relogio() - inicioRodada < orcamento
+
   const resumo: ResumoAvisos = { enviados: 0, falhas: 0, inscricoes_removidas: 0 }
   const devidos: AvisoDevido[] = await banco.listarDevidos(agora)
   if (devidos.length === 0) return resumo
 
   const detalhes = await banco.carregarDetalhes([...new Set(devidos.map((d) => d.itemId))])
   const porId = new Map(detalhes.filter((c) => c.vinculoAtivo && c.igrejaAtiva).map((c) => [c.id, c]))
+
+  const tarefas: { prioridade: number; ordem: number; rodar: () => Promise<void> }[] = []
   const escaladosPorUsuario = new Map<string, CandidatoAviso[]>()
+  const protegida = (rodar: () => Promise<void>) => async () => {
+    try {
+      await rodar()
+    } catch {
+      resumo.falhas++
+    }
+  }
 
   for (const aviso of devidos) {
     const c = porId.get(aviso.itemId)
     if (!c) continue
-    try {
-      if (aviso.tipo === 'resumo_lider') {
-        const grupo: GrupoResumo = { igrejaId: c.igrejaId, eventoId: c.eventoId, ministerioId: c.ministerioId, inicio: c.inicio }
-        if (!(await banco.reivindicarResumo(grupo, agora))) continue
-        const dados = await banco.carregarResumo(grupo)
-        const carga = montarCargaResumo(dados, grupo, c.id)
-        for (const usuarioId of new Set(dados.destinatarios)) {
-          await enviarParaUsuario(banco, enviar, usuarioId, carga, ttlDoAviso('resumo_lider'), resumo)
-        }
-        continue
-      }
-      if (c.usuarioId === null) continue
-      if (!(await banco.reivindicar(aviso.itemId, aviso.tipo, agora))) continue
-      if (aviso.tipo === 'escalado') {
-        // junta os da mesma pessoa e manda depois do laço
-        escaladosPorUsuario.set(c.usuarioId, [...(escaladosPorUsuario.get(c.usuarioId) ?? []), c])
-        continue
-      }
-      await enviarParaUsuario(banco, enviar, c.usuarioId, montarCarga(c, aviso.tipo, agora), ttlDoAviso(aviso.tipo), resumo)
-    } catch {
-      resumo.falhas++
+    if (aviso.tipo === 'resumo_lider') {
+      tarefas.push({ prioridade: PRIORIDADE.resumo_lider, ordem: tarefas.length, rodar: protegida(() => enviarResumo(banco, enviar, c, agora, resumo)) })
+      continue
     }
+    if (c.usuarioId === null) continue
+    if (aviso.tipo === 'escalado') {
+      escaladosPorUsuario.set(c.usuarioId, [...(escaladosPorUsuario.get(c.usuarioId) ?? []), c])
+      continue
+    }
+    const tipo = aviso.tipo
+    const usuarioId = c.usuarioId
+    tarefas.push({
+      prioridade: PRIORIDADE[tipo],
+      ordem: tarefas.length,
+      rodar: protegida(async () => {
+        if (!(await banco.reivindicar(c.id, tipo, agora))) return
+        await enviarParaUsuario(banco, enviar, usuarioId, montarCarga(c, tipo, agora), ttlDoAviso(tipo), resumo)
+      }),
+    })
   }
 
   for (const [usuarioId, itens] of escaladosPorUsuario) {
-    try {
-      const carga = itens.length === 1 ? montarCarga(itens[0], 'escalado', agora) : montarCargaEscaladoAgrupado(itens)
-      await enviarParaUsuario(banco, enviar, usuarioId, carga, ttlDoAviso('escalado'), resumo)
-    } catch {
-      resumo.falhas++
-    }
+    tarefas.push({
+      prioridade: PRIORIDADE.escalado,
+      ordem: tarefas.length,
+      rodar: protegida(async () => {
+        // uma ida só ao banco: ou a pessoa fica com todos os itens marcados e recebe o aviso, ou nada muda
+        const ganhos = new Set(await banco.reivindicarVarios(itens.map((i) => i.id), 'escalado', agora))
+        const meus = itens.filter((i) => ganhos.has(i.id))
+        if (meus.length === 0) return
+        const carga = meus.length === 1 ? montarCarga(meus[0], 'escalado', agora) : montarCargaEscaladoAgrupado(meus)
+        await enviarParaUsuario(banco, enviar, usuarioId, carga, ttlDoAviso('escalado'), resumo)
+      }),
+    })
   }
+
+  tarefas.sort((a, b) => a.prioridade - b.prioridade || a.ordem - b.ordem)
+  await executarComLimite(tarefas.map((t) => t.rodar), opcoes.paralelos ?? PARALELOS_POR_RODADA, podeComecar)
   return resumo
+}
+
+/** Resumo do líder: carrega, envia e só então marca (ou marca direto quando ninguém tem aviso ativo). */
+async function enviarResumo(banco: BancoAvisos, enviar: EnviarPush, c: CandidatoAviso, agora: Date, resumo: ResumoAvisos): Promise<void> {
+  const grupo: GrupoResumo = { igrejaId: c.igrejaId, eventoId: c.eventoId, ministerioId: c.ministerioId, inicio: c.inicio }
+  const dados = await banco.carregarResumo(grupo)
+  const carga = montarCargaResumo(dados, grupo, c.id)
+  const porUsuario = await Promise.all([...new Set(dados.destinatarios)].map((u) => banco.listarInscricoes(u)))
+  const inscricoes = porUsuario.flat()
+  if (inscricoes.length === 0) {
+    await banco.reivindicarResumo(grupo, agora)
+    return
+  }
+  const receberam = await enviarParaInscricoes(banco, enviar, inscricoes, carga, ttlDoAviso('resumo_lider'), resumo)
+  if (receberam > 0) await banco.reivindicarResumo(grupo, agora)
 }
 
 const json = (status: number, corpo: unknown) =>
