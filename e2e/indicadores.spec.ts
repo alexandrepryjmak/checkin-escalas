@@ -105,3 +105,15 @@ test('período sem escalas: cartões zerados, percentual sem dados e gráficos v
   await expect(page.locator('main')).not.toContainText('NaN')
   await baixarTres(page, 'painel-transforme-2027-03-01-a-2027-03-31')
 })
+
+test('cartão Escalados do painel bate com o total do Volume, com os meses só de totais', async ({ page }) => {
+  await abrir(page, 'admin')
+  const escalados = Number(await cartao(page, 'Escalados').locator('.indicador-valor').innerText())
+  await irPara(page, 'Relatórios')
+  await page.getByRole('group', { name: 'Relatório' }).getByRole('button', { name: 'Volume', exact: true }).click()
+  const totais = page.getByRole('table', { name: 'Volume' }).getByRole('row').filter({ hasText: 'Total de' })
+  let soma = 0
+  for (const r of await totais.all()) soma += Number(await r.getByRole('cell').nth(1).innerText())
+  expect(soma).toBeGreaterThan(0)
+  expect(escalados).toBe(soma)
+})
