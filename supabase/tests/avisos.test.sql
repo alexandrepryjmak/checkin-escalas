@@ -353,7 +353,10 @@ select pg_temp.novo_item('6b000000-0000-0000-0000-000000000001', 'e', '20000000-
 select is(pg_temp.avisos('6b000000-0000-0000-0000-000000000001', '2026-12-21 19:00+00'), array['entrada'], 'recorte: fechamento de 24 h, 20 h depois do início ainda há aviso de entrada');
 select is(pg_temp.avisos('6b000000-0000-0000-0000-000000000001', '2026-12-21 23:00:01+00'), '{}'::text[], 'recorte: depois das 24 h, não');
 -- Igreja F com fuso inválido (gravado direto no banco): vale como São Paulo, igual ao notificador.
+-- valor antigo inválido: o gatilho da 0016 recusaria a gravação, então ele fica desligado só nesta linha
+alter table checkin.igrejas disable trigger igrejas_validar_fuso;
 insert into checkin.igrejas (id, nome, ativa, fuso) values ('a0000000-0000-0000-0000-00000000000f', 'Igreja F', true, 'Lugar/Inexistente');
+alter table checkin.igrejas enable trigger igrejas_validar_fuso;
 insert into checkin.vinculos (id, igreja_id, nome, email, perfil, ativo, usuario_id) values
   ('20000000-0000-0000-0000-00000000000f', 'a0000000-0000-0000-0000-00000000000f', 'Diego Rocha', 'diego.vol@exemplo.com', 'voluntario', true, '10000000-0000-0000-0000-000000000001');
 insert into checkin.ministerios (id, igreja_id, nome) values ('30000000-0000-0000-0000-00000000000f', 'a0000000-0000-0000-0000-00000000000f', 'Louvor');

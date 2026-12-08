@@ -2,7 +2,7 @@
 -- e cada perfil lê só o que pode. Igreja A = São Paulo, guarda 12 meses. Igreja B = Tóquio, guarda 12 meses.
 -- A limpeza roda com datas fixas (p_agora), para os meses não dependerem do dia do teste. Nomes inventados.
 begin;
-select plan(39);
+select plan(45);
 
 create function pg_temp.u(prefixo text, n int) returns uuid language sql immutable as
   $$ select format('%s0000000-0000-0000-0000-%s', prefixo, lpad(n::text, 12, '0'))::uuid $$;
@@ -150,13 +150,35 @@ reset role;
 delete from checkin.itens_escala where ministerio_id = pg_temp.u('3', 2);
 delete from checkin.vinculo_ministerios where ministerio_id = pg_temp.u('3', 2);
 delete from checkin.ministerios where id = pg_temp.u('3', 2);
-select is((select count(*)::int from checkin.totais_mensais where ministerio_nome = 'Recepção' and ministerio_id is null), 1, 'ministério apagado: id nulo, nome guardado');
+select is((select count(*)::int from checkin.totais_mensais t where ministerio_nome = 'Recepção' and ministerio_id = pg_temp.u('3', 2)
+             and not exists (select 1 from checkin.ministerios m where m.id = t.ministerio_id)), 1, 'ministério apagado: o total fica, com o nome e o id antigo');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","email":"ana.admin@exemplo.com","role":"authenticated"}', true);
 select is((select count(*)::int from checkin.totais_mensais where ministerio_nome = 'Recepção'), 1, 'admin ainda lê o total do ministério apagado');
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000005","email":"lia.lider@exemplo.com","role":"authenticated"}', true);
 select is((select count(*)::int from checkin.totais_mensais), 0, 'a líder do ministério apagado não lê mais');
 reset role;
+
+-- ===== Fuso inválido numa igreja não para a limpeza de nenhuma (vale America/Sao_Paulo) =====
+-- simula um valor antigo inválido: o gatilho novo recusaria a gravação
+alter table checkin.igrejas disable trigger igrejas_validar_fuso;
+update checkin.igrejas set fuso = 'Marte/Base' where id = pg_temp.u('a', 2);
+alter table checkin.igrejas enable trigger igrejas_validar_fuso;
+insert into checkin.itens_escala (id, igreja_id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim, entrada) values
+  (pg_temp.u('6', 92), pg_temp.u('a', 2), pg_temp.u('5', 9), pg_temp.u('3', 9), pg_temp.u('2', 8), pg_temp.u('4', 9), '2025-03-01 02:00+00', '2025-03-01 04:00+00', 'presente');
+insert into checkin.itens_escala (id, igreja_id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim, entrada) values
+  (pg_temp.u('6', 14), pg_temp.u('a', 1), pg_temp.u('5', 1), pg_temp.u('3', 1), pg_temp.u('2', 4), pg_temp.u('4', 1), '2025-03-09 12:00+00', '2025-03-09 14:00+00', 'presente');
+set local role service_role;
+select lives_ok($$select checkin.limpar_registros('2026-06-15 12:00+00')$$, 'limpeza segue com uma igreja de fuso inválido');
+reset role;
+select is((select mes from checkin.totais_mensais where igreja_id = pg_temp.u('a', 2) and mes >= '2025-02-01'), date '2025-02-01',
+  'fuso inválido: o mês segue America/Sao_Paulo (01/03 02:00 UTC é 28/02 em São Paulo)');
+select is((select count(*)::int from checkin.itens_escala where id in (pg_temp.u('6', 92), pg_temp.u('6', 14))), 0, 'os itens das duas igrejas foram apagados');
+
+-- ===== Gravação de fuso e trava da limpeza =====
+select throws_ok($$update checkin.igrejas set fuso = 'Marte/Base' where id = 'a0000000-0000-0000-0000-000000000001'$$, '22023', null, 'fuso inexistente é recusado na gravação');
+select lives_ok($$update checkin.igrejas set fuso = 'America/Manaus' where id = 'a0000000-0000-0000-0000-000000000001'$$, 'fuso válido é aceito');
+select ok(pg_get_functiondef('checkin.limpar_registros(timestamptz)'::regprocedure) ~ 'pg_advisory_xact_lock', 'a limpeza pega uma trava: duas ao mesmo tempo não contam em dobro');
 
 select * from finish();
 rollback;

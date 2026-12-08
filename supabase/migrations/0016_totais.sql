@@ -9,8 +9,10 @@ create table checkin.totais_mensais (
   igreja_id uuid not null references checkin.igrejas (id) on delete cascade,
   -- primeiro dia do mês do início do item, no fuso da igreja
   mes date not null check (extract(day from mes) = 1),
-  -- o ministério pode ser apagado depois: o nome fica, o id vira nulo
-  ministerio_id uuid null references checkin.ministerios (id) on delete set null,
+  -- sem chave estrangeira: apagado o ministério, o id fica guardado sem apontar para nada (o nome continua, e
+  -- lidero() deixa de valer, então só admin e consulta leem). Com "on delete set null", apagar dois ministérios
+  -- homônimos do mesmo mês colidiria na chave única.
+  ministerio_id uuid null,
   ministerio_nome text not null,
   tipo_evento_nome text null,
   tipo_escala_nome text null,
@@ -56,11 +58,14 @@ declare
   v_eventos int;
   v_log int;
 begin
+  -- uma limpeza por vez: duas chamadas simultâneas contariam os mesmos itens duas vezes
+  perform pg_advisory_xact_lock(hashtext('checkin.limpar_registros'));
+
   insert into checkin.totais_mensais as t
     (igreja_id, mes, ministerio_id, ministerio_nome, tipo_evento_nome, tipo_escala_nome, local_nome, funcao_nome,
      escalados, no_horario, depois_do_inicio, fora_do_local, sem_confirmacao)
   select i.igreja_id,
-         date_trunc('month', i.inicio at time zone g.fuso)::date,
+         date_trunc('month', i.inicio at time zone coalesce(z.name, 'America/Sao_Paulo'))::date,
          i.ministerio_id, m.nome, te.nome, ts.nome, lo.nome, f.nome,
          count(*)::int,
          (count(*) filter (where i.entrada = 'presente'))::int,
@@ -70,6 +75,8 @@ begin
     from checkin.itens_escala i
     join checkin.cortes_guarda(p_agora) l on l.igreja_id = i.igreja_id
     join checkin.igrejas g on g.id = i.igreja_id
+    -- fuso inválido numa igreja não pode parar a limpeza de todas: vale America/Sao_Paulo, como em avisos_a_enviar
+    left join pg_timezone_names z on z.name = g.fuso
     join checkin.ministerios m on m.id = i.ministerio_id
     left join checkin.eventos e on e.id = i.evento_id
     left join checkin.tipos_evento te on te.id = e.tipo_evento_id
@@ -113,3 +120,18 @@ end $$;
 -- create or replace mantém os privilégios da 0010; repetido para deixar explícito
 revoke execute on function checkin.limpar_registros(timestamptz) from public, anon, authenticated;
 grant execute on function checkin.limpar_registros(timestamptz) to service_role;
+
+-- ---------- Fuso válido na igreja ----------
+-- O administrador pode alterar o fuso (0002). Nome que o PostgreSQL não conhece é recusado na gravação, como em
+-- criar_igreja (0009). A limpeza e os avisos também se defendem de um valor antigo inválido.
+create function checkin.validar_fuso_igreja() returns trigger
+language plpgsql set search_path = checkin, pg_temp as $$
+begin
+  if not exists (select 1 from pg_timezone_names z where z.name = new.fuso) then
+    raise exception 'Fuso horário inválido: use um nome como America/Sao_Paulo' using errcode = '22023';
+  end if;
+  return new;
+end $$;
+revoke execute on function checkin.validar_fuso_igreja() from public, anon, authenticated;
+create trigger igrejas_validar_fuso before insert or update of fuso on checkin.igrejas
+  for each row execute function checkin.validar_fuso_igreja();
