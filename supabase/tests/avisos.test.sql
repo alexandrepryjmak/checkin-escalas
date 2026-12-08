@@ -26,7 +26,7 @@
 -- Os cenários antigos (A a I) usam itens com aviso de escalado já enviado e criados em 01/01/2026, e
 -- pg_temp.avisos não mostra o resumo do líder, que tem seus próprios testes (O).
 begin;
-select plan(161);
+select plan(165);
 
 -- ===== Dados =====
 insert into auth.users (id, email) values
@@ -344,6 +344,23 @@ select throws_ok($$update checkin.regras_igreja set vespera_hora = 24 where igre
 select throws_ok($$update checkin.regras_igreja set vespera_hora = -1 where igreja_id = 'a0000000-0000-0000-0000-00000000000c'$$, '23514', null, 'vespera_hora negativa é recusada');
 select lives_ok($$update checkin.regras_igreja set vespera_hora = 23 where igreja_id = 'a0000000-0000-0000-0000-00000000000c'$$, 'vespera_hora 23 é aceita');
 select is((select vespera_hora::int from checkin.regras_igreja where igreja_id = 'a0000000-0000-0000-0000-00000000000b'), 18, 'vespera_hora padrão é 18');
+
+-- ===== Recorte por data e fuso inválido =====
+-- Igreja E (Manaus) passa a ter fechamento de 24 h: o aviso de entrada de um item de 1 h ainda sai 20 h depois
+-- do início (o recorte de itens antigos na função não pode cortar esse caso).
+insert into checkin.regras_igreja (igreja_id, abre_min, fecha_min) values ('a0000000-0000-0000-0000-00000000000e', 1440, 1440);
+select pg_temp.novo_item('6b000000-0000-0000-0000-000000000001', 'e', '20000000-0000-0000-0000-00000000000e', '2026-12-20 23:00+00', '2026-12-21 00:00+00');
+select is(pg_temp.avisos('6b000000-0000-0000-0000-000000000001', '2026-12-21 19:00+00'), array['entrada'], 'recorte: fechamento de 24 h, 20 h depois do início ainda há aviso de entrada');
+select is(pg_temp.avisos('6b000000-0000-0000-0000-000000000001', '2026-12-21 23:00:01+00'), '{}'::text[], 'recorte: depois das 24 h, não');
+-- Igreja F com fuso inválido (gravado direto no banco): vale como São Paulo, igual ao notificador.
+insert into checkin.igrejas (id, nome, ativa, fuso) values ('a0000000-0000-0000-0000-00000000000f', 'Igreja F', true, 'Lugar/Inexistente');
+insert into checkin.vinculos (id, igreja_id, nome, email, perfil, ativo, usuario_id) values
+  ('20000000-0000-0000-0000-00000000000f', 'a0000000-0000-0000-0000-00000000000f', 'Diego Rocha', 'diego.vol@exemplo.com', 'voluntario', true, '10000000-0000-0000-0000-000000000001');
+insert into checkin.ministerios (id, igreja_id, nome) values ('30000000-0000-0000-0000-00000000000f', 'a0000000-0000-0000-0000-00000000000f', 'Louvor');
+insert into checkin.locais (id, igreja_id, nome, lat, lng) values ('40000000-0000-0000-0000-00000000000f', 'a0000000-0000-0000-0000-00000000000f', 'Templo', -26.2433, -48.6384);
+select pg_temp.novo_item('6b000000-0000-0000-0000-000000000002', 'f', '20000000-0000-0000-0000-00000000000f', '2026-12-13 22:00+00', '2026-12-14 00:00+00', 'aguardando', 'aguardando', null, null, '2026-01-01 00:00+00', '2026-12-01 12:00+00');
+select is(pg_temp.avisos('6b000000-0000-0000-0000-000000000002', '2026-12-12 20:59:59+00'), '{}'::text[], 'fuso inválido: 17:59:59 em São Paulo, não');
+select is(pg_temp.avisos('6b000000-0000-0000-0000-000000000002', '2026-12-12 21:00:00+00'), array['vespera'], 'fuso inválido vale como São Paulo: 18:00, véspera');
 
 -- ===== Aviso de teste: intervalo mínimo de 30 s por usuário (coluna inscricoes_push.ultimo_teste_em) =====
 insert into checkin.inscricoes_push (usuario_id, endpoint, chaves) values

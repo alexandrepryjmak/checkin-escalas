@@ -14,7 +14,9 @@ alter table checkin.itens_escala
   add column escala_alterada_em timestamptz null;
 
 -- Itens que já existem não recebem aviso retroativo de "Você foi escalado".
-update checkin.itens_escala set aviso_escalado_em = now() where aviso_escalado_em is null;
+-- Só os que ainda vão começar: item com início passado nunca recebe escalado (assim o histórico não é tocado
+-- e o realtime não recebe uma rajada de linhas antigas).
+update checkin.itens_escala set aviso_escalado_em = now() where aviso_escalado_em is null and inicio > now() - interval '1 day';
 
 -- O cliente não ganha nenhum privilégio nas colunas novas (as concessões de 0002 são por coluna).
 -- Ainda assim a trava de 0002 passa a conhecer as marcas novas, para o caso de uma concessão futura.
@@ -101,6 +103,8 @@ grant all on checkin.resumos_lider to service_role;
 -- Resumo do líder (vínculo ativo, com ou sem usuário, em igreja ativa): do início até 30 min depois, uma linha
 -- por evento, ministério e início, ainda sem registro em resumos_lider. item_id é o de menor id do grupo.
 -- Fuso inválido na igreja vale como America/Sao_Paulo (igual ao notificador).
+create index itens_escala_fim_idx on checkin.itens_escala (fim);
+
 drop function checkin.avisos_a_enviar(timestamptz);
 create function checkin.avisos_a_enviar(p_agora timestamptz default now())
 returns table (item_id uuid, tipo text, ministerio_id uuid)
@@ -123,6 +127,9 @@ language sql stable security definer set search_path = checkin, pg_temp as $$
       from checkin.itens_escala i
       join checkin.vinculos v on v.id = i.vinculo_id and v.ativo
       join igrejas_ativas g on g.id = i.igreja_id
+     -- nenhum aviso precisa de item que terminou há mais de 25 h (entrada e reforço vão até início + 24 h,
+     -- saída até fim + 60 min, e fim > início); o recorte poupa a varredura do histórico a cada minuto
+     where i.fim > p_agora - interval '25 hours'
   ),
   base as (
     select t.*,
