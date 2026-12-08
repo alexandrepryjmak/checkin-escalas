@@ -2,7 +2,7 @@
 -- funções e tipos. Escopo de líder de unidade: vê o que está abaixo, não vê o que está ao lado.
 -- Igreja A = a0...01, Igreja B = a0...02. Todos os nomes são inventados.
 begin;
-select plan(67);
+select plan(80);
 
 -- ===== Dados inventados =====
 insert into auth.users (id, email) values
@@ -181,19 +181,49 @@ select throws_ok($$delete from checkin.tipos_evento where id = 'b4000000-0000-00
 reset role;
 
 -- ---------- Ninguém ganha acesso por engano ----------
--- líder rebaixado a voluntário perde o escopo da unidade na hora; igreja inativa não concede nada
-update checkin.vinculos set perfil = 'voluntario' where id = '20000000-0000-0000-0000-000000000011';
+-- o conjunto calculado uma vez por consulta é o mesmo de lidero / ministerios_que_lidero
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000011","email":"lia.lider@exemplo.com","role":"authenticated"}', true);
-select is_empty($$select * from checkin.ministerios_que_lidero('a0000000-0000-0000-0000-000000000001')$$, 'líder rebaixado a voluntário não lidera mais a unidade');
+select is(checkin.meus_ministerios_liderados(),
+  (select array_agg(ministerio_id order by ministerio_id) from checkin.ministerios_que_lidero('a0000000-0000-0000-0000-000000000001')),
+  'meus_ministerios_liderados devolve o mesmo conjunto de ministerios_que_lidero');
 reset role;
-update checkin.vinculos set perfil = 'lider' where id = '20000000-0000-0000-0000-000000000011';
+-- igreja inativa não concede nada
 update checkin.igrejas set ativa = false where id = 'a0000000-0000-0000-0000-000000000001';
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000011","email":"lia.lider@exemplo.com","role":"authenticated"}', true);
 select is(checkin.lidero('30000000-0000-0000-0000-000000000002'), false, 'igreja inativa: líder da raiz não lidera nada');
+select is(checkin.meus_ministerios_liderados(), '{}'::uuid[], 'igreja inativa: conjunto de ministérios liderados vazio');
 reset role;
 update checkin.igrejas set ativa = true where id = 'a0000000-0000-0000-0000-000000000001';
+-- rebaixar apaga as lideranças (com registro); repromover não devolve o acesso
+update checkin.vinculos set perfil = 'voluntario' where id = '20000000-0000-0000-0000-000000000011';
+select is((select count(*)::int from checkin.liderancas where vinculo_id = '20000000-0000-0000-0000-000000000011'), 0, 'rebaixar a voluntário apaga as lideranças de unidade');
+select ok(exists (select 1 from checkin.log_acoes where acao like 'Líder de unidade removido%' and alvo = 'Lia Prado, Campus Centro'), 'a remoção fica no Registro da igreja');
+update checkin.vinculos set perfil = 'lider' where id = '20000000-0000-0000-0000-000000000011';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000011","email":"lia.lider@exemplo.com","role":"authenticated"}', true);
+select is_empty($$select * from checkin.ministerios_que_lidero('a0000000-0000-0000-0000-000000000001')$$, 'repromovida a líder, não volta a liderar a unidade');
+reset role;
+-- desativar também apaga; mudar só o nome não mexe
+insert into checkin.liderancas (igreja_id, unidade_id, vinculo_id) values
+  ('a0000000-0000-0000-0000-000000000001', 'b2000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000011');
+update checkin.vinculos set nome = 'Lia Prado Souza' where id = '20000000-0000-0000-0000-000000000011';
+select is((select count(*)::int from checkin.liderancas where vinculo_id = '20000000-0000-0000-0000-000000000011'), 1, 'mudar o nome não apaga a liderança');
+update checkin.vinculos set perfil = 'admin' where id = '20000000-0000-0000-0000-000000000011';
+select is((select count(*)::int from checkin.liderancas where vinculo_id = '20000000-0000-0000-0000-000000000011'), 1, 'virar administradora mantém a liderança');
+update checkin.vinculos set ativo = false where id = '20000000-0000-0000-0000-000000000011';
+select is((select count(*)::int from checkin.liderancas where vinculo_id = '20000000-0000-0000-0000-000000000011'), 0, 'desativar apaga as lideranças de unidade');
+
+-- ---------- Escala que já começou: função e tipo de escala travados ----------
+insert into checkin.itens_escala (id, igreja_id, evento_id, ministerio_id, vinculo_id, local_id, inicio, fim, funcao_id) values
+  ('60000000-0000-0000-0000-000000000009', 'a0000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000004', '40000000-0000-0000-0000-000000000001', '2024-01-07 22:00+00', '2024-01-08 00:00+00', 'b3000000-0000-0000-0000-000000000001');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","email":"ana.admin@exemplo.com","role":"authenticated"}', true);
+select throws_ok($$update checkin.itens_escala set funcao_id = 'b3000000-0000-0000-0000-000000000003' where id = '60000000-0000-0000-0000-000000000009'$$, '42501', null, 'função de escala que já passou não muda');
+select throws_ok($$update checkin.itens_escala set tipo_escala_id = 'b5000000-0000-0000-0000-000000000001' where id = '60000000-0000-0000-0000-000000000009'$$, '42501', null, 'tipo de escala de escala que já passou não muda');
+select lives_ok($$update checkin.itens_escala set tipo_escala_id = null where id = '60000000-0000-0000-0000-000000000001'$$, 'tipo de escala de escala futura muda');
+reset role;
 
 -- ---------- Consulta lê, não grava ----------
 set local role authenticated;
@@ -217,6 +247,9 @@ reset role;
 select is(has_function_privilege('authenticated', 'checkin.ministerios_que_lidero(uuid)', 'execute'), true, 'authenticated executa ministerios_que_lidero');
 select is(has_function_privilege('anon', 'checkin.ministerios_que_lidero(uuid)', 'execute'), false, 'anon não executa ministerios_que_lidero');
 select is(has_function_privilege('anon', 'checkin.lidero(uuid)', 'execute'), false, 'anon não executa lidero');
+select is(has_function_privilege('anon', 'checkin.meus_ministerios_liderados()', 'execute'), false, 'anon não executa meus_ministerios_liderados');
+select is(has_function_privilege('anon', 'checkin.meus_vinculos()', 'execute'), false, 'anon não executa meus_vinculos');
+select is(has_function_privilege('authenticated', 'checkin.apagar_liderancas_sem_perfil()', 'execute'), false, 'authenticated não executa o gatilho de lideranças');
 
 select * from finish();
 rollback;

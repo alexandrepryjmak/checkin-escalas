@@ -313,3 +313,134 @@ create policy funcoes_alterar on checkin.funcoes for update to authenticated
   with check (checkin.meu_perfil(igreja_id) = 'admin' or checkin.lidero(ministerio_id));
 create policy funcoes_apagar on checkin.funcoes for delete to authenticated
   using (checkin.meu_perfil(igreja_id) = 'admin' or checkin.lidero(ministerio_id));
+
+-- ---------- Escala que já começou: função e tipo de escala também ficam travados ----------
+-- Mesma regra da 0005 (create or replace mantém o gatilho), agora com as colunas novas: o histórico que
+-- alimenta os relatórios por função e por tipo de escala não é reescrito pelo cliente.
+create or replace function checkin.travar_item_iniciado() returns trigger
+language plpgsql set search_path = checkin, pg_temp as $$
+begin
+  if current_user in ('authenticated', 'anon')
+     and auth.role() is distinct from 'service_role'
+     and checkin.item_comecou(old.igreja_id, old.entrada, old.inicio)
+     and (tg_op = 'DELETE'
+          or new.evento_id is distinct from old.evento_id
+          or new.ministerio_id is distinct from old.ministerio_id
+          or new.vinculo_id is distinct from old.vinculo_id
+          or new.local_id is distinct from old.local_id
+          or new.inicio is distinct from old.inicio
+          or new.fim is distinct from old.fim
+          or new.funcao_id is distinct from old.funcao_id
+          or new.tipo_escala_id is distinct from old.tipo_escala_id) then
+    raise exception 'Esta escala já começou e não pode ser alterada' using errcode = '42501';
+  end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end $$;
+
+-- ---------- Pessoa que deixa de poder liderar perde as lideranças de unidade ----------
+-- Desativar a pessoa ou mudar o perfil para algo que não seja lider ou admin apaga as lideranças dela, com
+-- uma linha no Registro da igreja por unidade. Assim, reativar ou repromover a pessoa depois não devolve,
+-- sem ninguém pedir, o acesso aos ministérios das unidades que ela liderava.
+create function checkin.apagar_liderancas_sem_perfil() returns trigger
+language plpgsql security definer set search_path = checkin, pg_temp as $$
+begin
+  if not (new.ativo and new.perfil in ('lider', 'admin')) then
+    with apagadas as (
+      delete from checkin.liderancas l where l.vinculo_id = new.id returning l.unidade_id
+    )
+    insert into checkin.log_acoes (igreja_id, usuario_id, acao, alvo)
+    select new.igreja_id, auth.uid(), 'Líder de unidade removido (perfil ou pessoa desativada)', new.nome || ', ' || u.nome
+      from apagadas a join checkin.unidades u on u.id = a.unidade_id;
+  end if;
+  return null;
+end $$;
+
+create trigger vinculos_apagar_liderancas after update of perfil, ativo on checkin.vinculos
+  for each row execute function checkin.apagar_liderancas_sem_perfil();
+
+-- ---------- Escopo do líder calculado uma vez por consulta ----------
+-- As políticas abaixo chamavam lidero(ministerio_id) linha a linha. Agora comparam com o conjunto devolvido
+-- por meus_ministerios_liderados(), dentro de (select ...) não correlacionado: o planejador calcula uma vez por
+-- consulta (InitPlan). O conjunto é exatamente o dos ministérios em que lidero() é verdadeiro, das igrejas
+-- onde a pessoa tem vínculo ativo de líder; o resultado das políticas não muda.
+create function checkin.meus_ministerios_liderados() returns uuid[]
+language sql stable security definer set search_path = checkin, pg_temp as $$
+  select coalesce(array_agg(m.id order by m.id), '{}'::uuid[])
+    from checkin.ministerios m
+   where m.igreja_id in (select v.igreja_id from checkin.vinculos v
+                          where v.usuario_id = auth.uid() and v.ativo and v.perfil = 'lider')
+     and checkin.lidero(m.id)
+$$;
+
+-- Vínculos ativos do próprio usuário em igrejas ativas: o mesmo que sou_vinculo, como conjunto.
+create function checkin.meus_vinculos() returns uuid[]
+language sql stable security definer set search_path = checkin, pg_temp as $$
+  select coalesce(array_agg(v.id order by v.id), '{}'::uuid[])
+    from checkin.vinculos v
+    join checkin.igrejas g on g.id = v.igreja_id and g.ativa
+   where v.usuario_id = auth.uid() and v.ativo
+$$;
+
+revoke execute on function checkin.apagar_liderancas_sem_perfil(), checkin.meus_ministerios_liderados(), checkin.meus_vinculos()
+  from public, anon, authenticated;
+grant execute on function checkin.meus_ministerios_liderados(), checkin.meus_vinculos() to authenticated, service_role;
+
+drop policy vinculos_ler on checkin.vinculos;
+create policy vinculos_ler on checkin.vinculos for select to authenticated
+  using (id = any ((select checkin.meus_vinculos())::uuid[])
+         or checkin.meu_perfil(igreja_id) in ('admin', 'consulta')
+         or id in (select vm.vinculo_id from checkin.vinculo_ministerios vm
+                    where vm.ministerio_id = any ((select checkin.meus_ministerios_liderados())::uuid[])));
+
+drop policy vinculo_ministerios_ler on checkin.vinculo_ministerios;
+create policy vinculo_ministerios_ler on checkin.vinculo_ministerios for select to authenticated
+  using (checkin.meu_perfil(igreja_id) in ('admin', 'consulta')
+         or ministerio_id = any ((select checkin.meus_ministerios_liderados())::uuid[])
+         or vinculo_id = any ((select checkin.meus_vinculos())::uuid[]));
+
+drop policy itens_ler on checkin.itens_escala;
+create policy itens_ler on checkin.itens_escala for select to authenticated
+  using (checkin.meu_perfil(igreja_id) in ('admin', 'consulta')
+         or ministerio_id = any ((select checkin.meus_ministerios_liderados())::uuid[])
+         or vinculo_id = any ((select checkin.meus_vinculos())::uuid[]));
+
+drop policy itens_incluir on checkin.itens_escala;
+create policy itens_incluir on checkin.itens_escala for insert to authenticated
+  with check (checkin.meu_perfil(igreja_id) = 'admin'
+              or (ministerio_id = any ((select checkin.meus_ministerios_liderados())::uuid[])
+                  and exists (select 1 from checkin.vinculo_ministerios vm
+                               where vm.vinculo_id = itens_escala.vinculo_id
+                                 and vm.ministerio_id = itens_escala.ministerio_id)));
+
+drop policy itens_alterar on checkin.itens_escala;
+create policy itens_alterar on checkin.itens_escala for update to authenticated
+  using (checkin.meu_perfil(igreja_id) = 'admin' or ministerio_id = any ((select checkin.meus_ministerios_liderados())::uuid[]))
+  with check (checkin.meu_perfil(igreja_id) = 'admin'
+              or (ministerio_id = any ((select checkin.meus_ministerios_liderados())::uuid[])
+                  and exists (select 1 from checkin.vinculo_ministerios vm
+                               where vm.vinculo_id = itens_escala.vinculo_id
+                                 and vm.ministerio_id = itens_escala.ministerio_id)));
+
+drop policy itens_apagar on checkin.itens_escala;
+create policy itens_apagar on checkin.itens_escala for delete to authenticated
+  using (checkin.meu_perfil(igreja_id) = 'admin' or ministerio_id = any ((select checkin.meus_ministerios_liderados())::uuid[]));
+
+-- registros: mesma regra de posso_ler_item (admin, consulta, líder do ministério do item ou o próprio voluntário),
+-- com os conjuntos calculados uma vez
+drop policy registros_ler on checkin.registros;
+create policy registros_ler on checkin.registros for select to authenticated
+  using (checkin.meu_perfil(igreja_id) in ('admin', 'consulta')
+         or item_id in (select i.id from checkin.itens_escala i
+                         where i.ministerio_id = any ((select checkin.meus_ministerios_liderados())::uuid[])
+                            or i.vinculo_id = any ((select checkin.meus_vinculos())::uuid[])));
+
+drop policy funcoes_incluir on checkin.funcoes;
+drop policy funcoes_alterar on checkin.funcoes;
+drop policy funcoes_apagar on checkin.funcoes;
+create policy funcoes_incluir on checkin.funcoes for insert to authenticated
+  with check (checkin.meu_perfil(igreja_id) = 'admin' or ministerio_id = any ((select checkin.meus_ministerios_liderados())::uuid[]));
+create policy funcoes_alterar on checkin.funcoes for update to authenticated
+  using (checkin.meu_perfil(igreja_id) = 'admin' or ministerio_id = any ((select checkin.meus_ministerios_liderados())::uuid[]))
+  with check (checkin.meu_perfil(igreja_id) = 'admin' or ministerio_id = any ((select checkin.meus_ministerios_liderados())::uuid[]));
+create policy funcoes_apagar on checkin.funcoes for delete to authenticated
+  using (checkin.meu_perfil(igreja_id) = 'admin' or ministerio_id = any ((select checkin.meus_ministerios_liderados())::uuid[]));
