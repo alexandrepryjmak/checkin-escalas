@@ -123,6 +123,8 @@ export type TotalMensal = {
   semConfirmacao: number
 }
 
+export type OpcoesTotais = { ministerioIds?: string[] }
+
 export function indicadoresDoTotal(t: TotalMensal): Indicadores {
   return {
     escalados: t.escalados, noHorario: t.noHorario, depoisDoInicio: t.depoisDoInicio,

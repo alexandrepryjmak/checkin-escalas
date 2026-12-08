@@ -7,6 +7,7 @@ import type { Perfil, SituacaoEntrada, SituacaoSaida, Vinculo } from '../shared/
 import { CAMINHO_FUNCAO_CHECKIN, ErroCheckin, type CodigoErroCheckin, type CorpoCheckin, type RespostaEntrada, type RespostaSaida } from '../shared/checkinApi'
 import type { MinhaEscala } from '../shared/minhasEscalas'
 import type { ItemPresenca } from '../shared/painel'
+import type { TotalMensal } from '../shared/indicadores'
 import { aceiteValido, VERSAO_TERMO } from '../shared/termo'
 import { MSG_DONO_ADMIN, type IgrejaPlataforma, type NovaIgreja, type NumerosIgreja } from '../shared/plataforma'
 import {
@@ -211,6 +212,21 @@ type LinhaPresenca = {
   id: string; evento_id: string; ministerio_id: string; vinculo_id: string; local_id: string; inicio: string; fim: string
   entrada: ItemPresenca['entrada']; saida: ItemPresenca['saida']; funcao_id?: string | null; tipo_escala_id?: string | null
 }
+type LinhaTotal = {
+  mes: string; ministerio_id: string | null; ministerio_nome: string; tipo_evento_nome: string | null; tipo_escala_nome: string | null
+  local_nome: string | null; funcao_nome: string | null; escalados: number; no_horario: number; depois_do_inicio: number
+  fora_do_local: number; sem_confirmacao: number
+}
+
+/** Uma linha de totais_mensais no formato do app. */
+export function paraTotal(l: LinhaTotal): TotalMensal {
+  return {
+    mes: l.mes.slice(0, 10), ministerioId: l.ministerio_id, ministerioNome: l.ministerio_nome, tipoEventoNome: l.tipo_evento_nome,
+    tipoEscalaNome: l.tipo_escala_nome, localNome: l.local_nome, funcaoNome: l.funcao_nome, escalados: l.escalados,
+    noHorario: l.no_horario, depoisDoInicio: l.depois_do_inicio, foraDoLocal: l.fora_do_local, semConfirmacao: l.sem_confirmacao,
+  }
+}
+
 type LinhaRegistro = { id: string; item_id: string; tipo: 'entrada' | 'saida'; em: string; distancia_m: number | null }
 
 /** Registros dos itens, só pela visão registros_visiveis (a tabela recusa ao cliente a leitura direta da distância). */
@@ -777,6 +793,24 @@ export const dadosSupabase: Dados = {
       }
     })
     return { fuso, regras, itens }
+  },
+
+  async listarTotaisMensais(igrejaId, deMes, ateMes, opcoes) {
+    const ministerioIds = opcoes?.ministerioIds
+    if (ministerioIds && ministerioIds.length === 0) return []
+    const cliente = obterCliente()
+    // a política totais_mensais_ler decide o que cada perfil lê; o filtro do líder vai também na consulta
+    const linhas = await paginar<LinhaTotal>('totais_mensais', (de, ate) => {
+      let q = cliente
+        .from('totais_mensais')
+        .select('mes, ministerio_id, ministerio_nome, tipo_evento_nome, tipo_escala_nome, local_nome, funcao_nome, escalados, no_horario, depois_do_inicio, fora_do_local, sem_confirmacao')
+        .eq('igreja_id', igrejaId)
+        .gte('mes', deMes)
+        .lte('mes', ateMes)
+      if (ministerioIds) q = q.in('ministerio_id', ministerioIds)
+      return q.order('mes').order('id').range(de, ate)
+    })
+    return linhas.map(paraTotal)
   },
 
   assinarItens(igrejaId, aoMudar) {

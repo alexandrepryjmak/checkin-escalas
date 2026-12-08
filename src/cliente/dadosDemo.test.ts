@@ -4,6 +4,9 @@ import { PERFIS } from './demo'
 
 beforeEach(() => reiniciarDemo())
 
+/** Registros criados pelo teste, sem os do histórico inventado da demonstração (ids hist-). */
+const registrosDoTeste = () => registrosDemo().filter((r) => !r.itemId.startsWith('hist-'))
+
 describe('dadosDemo.carregarSessao', () => {
   it('cada perfil de demonstração entra na igreja Transforme com o perfil certo', async () => {
     for (const p of PERFIS.filter((x) => x.id !== 'dono')) {
@@ -195,7 +198,7 @@ describe('dadosDemo, chegada pela mesma regra do servidor', () => {
     await dadosDemo.aceitarTermo(IGREJA_DEMO.id)
     expect(await dadosDemo.fazerCheckin(id, { lat: TEMPLO.lat + 0.018, lng: TEMPLO.lng, precisaoM: 10 })).toMatchObject({ situacao: 'fora_do_local' })
     expect(await dadosDemo.fazerCheckin(id, { ...TEMPLO, precisaoM: 10 })).toEqual({ situacao: 'presente' })
-    expect(registrosDemo().map((r) => [r.situacao, r.distanciaM])).toEqual([['fora_do_local', 2000], ['presente', null]])
+    expect(registrosDoTeste().map((r) => [r.situacao, r.distanciaM])).toEqual([['fora_do_local', 2000], ['presente', null]])
     expect(JSON.stringify(registrosDemo())).not.toMatch(/lat|lng|precisao|-26\.|-48\./)
     const { itens } = await dadosDemo.listarMinhasEscalas(IGREJA_DEMO.id, 'vinculo-demo-diego', new Date(0))
     expect(itens[0]).toMatchObject({ entrada: 'presente', eventoNome: 'Culto de teste', localNome: 'Templo principal' })
@@ -208,7 +211,7 @@ describe('dadosDemo, chegada pela mesma regra do servidor', () => {
     await dadosDemo.aceitarTermo(IGREJA_DEMO.id)
     await dadosDemo.revogarTermo(IGREJA_DEMO.id)
     await expect(dadosDemo.fazerCheckin(id, { ...TEMPLO, precisaoM: 10 })).rejects.toMatchObject({ codigo: 'sem_termo' })
-    expect(registrosDemo()).toHaveLength(0)
+    expect(registrosDoTeste()).toHaveLength(0)
   })
 
   it('outro perfil não registra no item do Diego', async () => {
@@ -285,7 +288,7 @@ describe('dadosDemo, quem já chegou', () => {
     definirPerfilDemo('voluntario')
     const { itens: meus } = await dadosDemo.listarMinhasEscalas(IGREJA_DEMO.id, 'vinculo-demo-diego', new Date(0))
     await dadosDemo.fazerCheckin(meus[0].id, { ...TEMPLO, precisaoM: 10 })
-    expect(registrosDemo().map((r) => [r.situacao, r.distanciaM])).toEqual([['fora_do_local', 2000], ['presente', null]])
+    expect(registrosDoTeste().map((r) => [r.situacao, r.distanciaM])).toEqual([['fora_do_local', 2000], ['presente', null]])
     definirPerfilDemo('admin')
     await dadosDemo.salvarRegras(IGREJA_DEMO.id, { ...(await dadosDemo.lerRegras(IGREJA_DEMO.id)), localExatoPara: [] })
     for (const p of ['admin', 'consulta', 'lider'] as const) {
@@ -527,5 +530,45 @@ describe('dadosDemo, correções da estrutura', () => {
     await expect(dadosDemo.excluirFuncao('x')).rejects.toThrow('Sem permissão')
     await expect(dadosDemo.excluirTipo('escala', 'x')).rejects.toThrow('Sem permissão')
     await expect(dadosDemo.renomearTipo('escala', 'x', 'Outro')).rejects.toThrow('Sem permissão')
+  })
+})
+
+describe('dadosDemo, histórico inventado e totais mensais', () => {
+  const longe = new Date(0)
+  const amanha = new Date(Date.now() + 24 * 3600_000)
+
+  it('o histórico termina antes de hoje, não tem coordenadas e só usa voluntários do histórico', async () => {
+    definirPerfilDemo('admin')
+    const { itens } = await dadosDemo.listarPresenca(IGREJA_DEMO.id, longe, amanha)
+    const historico = itens.filter((i) => i.id.startsWith('hist-'))
+    expect(historico.length).toBeGreaterThan(300)
+    const hojeSp = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
+    const diaSp = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d)
+    expect(historico.every((i) => diaSp(i.inicio) < hojeSp)).toBe(true)
+    expect(historico.every((i) => i.vinculoId.startsWith('hist-'))).toBe(true)
+    expect(new Set(historico.map((i) => i.entrada))).toEqual(new Set(['presente', 'atrasado', 'fora_do_local', 'sem_resposta']))
+    expect(historico.some((i) => i.distanciaM !== null)).toBe(true)
+  })
+
+  it('totais: admin e consulta leem tudo, líder só o escopo, voluntário e dono nada; período e ministérios filtram', async () => {
+    definirPerfilDemo('admin')
+    const todos = await dadosDemo.listarTotaisMensais(IGREJA_DEMO.id, '2000-01-01', '2999-12-01')
+    expect(todos.length).toBeGreaterThan(0)
+    expect(JSON.stringify(todos)).not.toMatch(/vinculo|@|Helena|Íris/)
+    definirPerfilDemo('consulta')
+    expect(await dadosDemo.listarTotaisMensais(IGREJA_DEMO.id, '2000-01-01', '2999-12-01')).toHaveLength(todos.length)
+    definirPerfilDemo('lider')
+    const doLider = await dadosDemo.listarTotaisMensais(IGREJA_DEMO.id, '2000-01-01', '2999-12-01')
+    expect(doLider.length).toBeGreaterThan(0)
+    expect(doLider.every((t) => t.ministerioId === 'ministerio-louvor')).toBe(true)
+    expect(await dadosDemo.listarTotaisMensais(IGREJA_DEMO.id, '2000-01-01', '2999-12-01', { ministerioIds: [] })).toHaveLength(0)
+    for (const p of ['voluntario', 'dono'] as const) {
+      definirPerfilDemo(p)
+      expect(await dadosDemo.listarTotaisMensais(IGREJA_DEMO.id, '2000-01-01', '2999-12-01')).toHaveLength(0)
+    }
+    definirPerfilDemo('admin')
+    const mes = todos[0].mes
+    expect((await dadosDemo.listarTotaisMensais(IGREJA_DEMO.id, mes, mes)).every((t) => t.mes === mes)).toBe(true)
+    expect(await dadosDemo.listarTotaisMensais(IGREJA_DEMO.id, '2000-01-01', '2000-02-01')).toHaveLength(0)
   })
 })

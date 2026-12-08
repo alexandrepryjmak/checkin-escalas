@@ -15,7 +15,9 @@ import {
   validarMovimento, validarNivel,
   type Classificacao, type Funcao, type Lideranca, type Nivel, type NovaUnidade, type TipoClassificacao, type Unidade,
 } from '../shared/estrutura'
+import type { TotalMensal } from '../shared/indicadores'
 import type { Dados } from './dados'
+import { gerarHistoricoDemo } from './historicoDemo'
 import { MODO_DEMO, type PerfilId } from './demo'
 
 // Pessoas e igreja inventadas. O estado mora no módulo: sobrevive à navegação dentro da página
@@ -58,11 +60,15 @@ type EstadoGestao = {
   liderancas: Lideranca[]
   funcoes: Funcao[]
   tipos: Record<TipoClassificacao, Classificacao[]>
+  /** Totais mensais sem nomes, como a limpeza guarda (0016). */
+  totais: TotalMensal[]
   proximo: number
 }
 
 function estadoInicial(): EstadoGestao {
-  return {
+  // histórico inventado até ontem (painel e relatórios), relativo ao relógio da página
+  const historico = gerarHistoricoDemo(new Date())
+  const estado: EstadoGestao = {
     locais: [
       { id: 'local-templo', nome: 'Templo principal', endereco: 'Rua Exemplo, 100', lat: -26.2433, lng: -48.6384, raioM: 100 },
       { id: 'local-ensaio', nome: 'Sala de ensaio', endereco: 'Rua Exemplo, 100, fundos', lat: -26.2434, lng: -48.6385, raioM: 60 },
@@ -126,8 +132,14 @@ function estadoInicial(): EstadoGestao {
         { id: 'tipo-escala-ensaio', nome: 'Ensaio' },
       ],
     },
+    totais: historico.totais,
     proximo: 1,
   }
+  estado.pessoas.push(...historico.pessoas)
+  estado.eventos.push(...historico.eventos)
+  estado.itens.push(...historico.itens)
+  estado.registros.push(...historico.registros)
+  return estado
 }
 
 let gestao = estadoInicial()
@@ -736,6 +748,18 @@ export const dadosDemo: Dados = {
       .sort((a, b) => a.inicio.getTime() - b.inicio.getTime())
       .map((i) => paraPresenca(i, comRegistros))
     return { fuso: 'America/Sao_Paulo', regras: copiaRegras(gestao.regras), itens }
+  },
+  async listarTotaisMensais(_igrejaId, deMes, ateMes, opcoes) {
+    // como a política totais_mensais_ler: admin e consulta leem tudo; líder, o escopo; os demais, nada
+    let totais: TotalMensal[]
+    if (perfilAtual === 'admin' || perfilAtual === 'consulta') totais = gestao.totais
+    else if (perfilAtual === 'lider') totais = gestao.totais.filter((t) => t.ministerioId !== null && geroMinisterio(t.ministerioId))
+    else totais = []
+    const ids = opcoes?.ministerioIds
+    return totais
+      .filter((t) => t.mes >= deMes && t.mes <= ateMes)
+      .filter((t) => !ids || (t.ministerioId !== null && ids.includes(t.ministerioId)))
+      .map((t) => ({ ...t }))
   },
   assinarItens(igrejaId, aoMudar) {
     const ouvinte = { igrejaId, aoMudar }

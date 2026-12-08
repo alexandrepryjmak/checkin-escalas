@@ -9,7 +9,7 @@ function consulta(tabela: string) {
   const c = { tabela, metodos: [] as string[] }
   chamadas.push(c)
   const b: Record<string, unknown> = {}
-  for (const m of ['select', 'insert', 'update', 'delete', 'upsert', 'eq', 'in', 'order']) b[m] = (..._a: unknown[]) => { c.metodos.push(m); return b }
+  for (const m of ['select', 'insert', 'update', 'delete', 'upsert', 'eq', 'in', 'order', 'gte', 'lte', 'range']) b[m] = (..._a: unknown[]) => { c.metodos.push(m); return b }
   const proxima = () => respostas.shift() ?? { data: [], error: null }
   b.single = async () => proxima()
   b.then = (resolve: (v: unknown) => unknown) => Promise.resolve(proxima()).then(resolve)
@@ -73,5 +73,19 @@ describe('dadosSupabase: erros da estrutura pela causa certa', () => {
     await expect(dadosSupabase.definirTipoDoEvento('e', 't')).resolves.toBeUndefined()
     respostas = [{ data: [], error: null }]
     await expect(dadosSupabase.definirTipoDoEvento('e', null)).rejects.toThrow('Sem permissão')
+  })
+})
+
+describe('dadosSupabase.listarTotaisMensais', () => {
+  it('lê totais_mensais pelo período, filtra os ministérios do líder e converte as colunas', async () => {
+    respostas = [{ data: [{ mes: '2025-12-01', ministerio_id: 'm', ministerio_nome: 'Louvor', tipo_evento_nome: null, tipo_escala_nome: 'Regular', local_nome: 'Templo', funcao_nome: 'Vocal', escalados: 5, no_horario: 3, depois_do_inicio: 1, fora_do_local: 0, sem_confirmacao: 1 }], error: null }]
+    const t = await dadosSupabase.listarTotaisMensais('g', '2025-12-01', '2026-11-01', { ministerioIds: ['m'] })
+    expect(t).toEqual([{ mes: '2025-12-01', ministerioId: 'm', ministerioNome: 'Louvor', tipoEventoNome: null, tipoEscalaNome: 'Regular', localNome: 'Templo', funcaoNome: 'Vocal', escalados: 5, noHorario: 3, depoisDoInicio: 1, foraDoLocal: 0, semConfirmacao: 1 }])
+    expect(chamadas[0].tabela).toBe('totais_mensais')
+    expect(chamadas[0].metodos).toEqual(expect.arrayContaining(['select', 'eq', 'gte', 'lte', 'in', 'order', 'range']))
+  })
+  it('líder sem ministério não consulta', async () => {
+    expect(await dadosSupabase.listarTotaisMensais('g', '2025-12-01', '2026-11-01', { ministerioIds: [] })).toEqual([])
+    expect(chamadas).toHaveLength(0)
   })
 })

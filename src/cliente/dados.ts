@@ -8,6 +8,7 @@ import type { OpcoesPresenca, PresencaPeriodo } from '../shared/painel'
 import type { Leitura } from './localizacao'
 import type { IgrejaPlataforma, NovaIgreja, NumerosIgreja } from '../shared/plataforma'
 import type { Vinculo } from '../shared/tipos'
+import type { OpcoesTotais, TotalMensal } from '../shared/indicadores'
 import type { Classificacao, Estrutura, Funcao, Lideranca, Nivel, NovaUnidade, NovoNivel, TipoClassificacao, Unidade } from '../shared/estrutura'
 import { MODO_DEMO } from './demo'
 import { dadosDemo } from './dadosDemo'
@@ -131,6 +132,12 @@ export interface Dados {
    * não chegou vem nula quando o banco não deixa o perfil ver. Nunca há coordenadas. Com `ministerioIds`, a consulta já pede só esses ministérios. Pagina em vez de cortar.
    */
   listarPresenca(igrejaId: string, de: Date, ate: Date, opcoes?: OpcoesPresenca): Promise<PresencaPeriodo>
+  /**
+   * Totais mensais que a limpeza guardou (0016), sem nomes de pessoas, com mês ('YYYY-MM-01') entre `deMes` e
+   * `ateMes`, inclusive. Admin e consulta: a igreja toda; líder: os ministérios do escopo (o banco filtra).
+   * Com `ministerioIds`, só esses (lista vazia: nada). Pagina em vez de cortar.
+   */
+  listarTotaisMensais(igrejaId: string, deMes: string, ateMes: string, opcoes?: OpcoesTotais): Promise<TotalMensal[]>
   /** Avisa quando algum item de escala da igreja muda (tempo real). Devolve a função que cancela a assinatura. */
   assinarItens(igrejaId: string, aoMudar: () => void): () => void
 
