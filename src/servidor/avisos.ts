@@ -47,6 +47,11 @@ export interface BancoAvisos {
   carregarDetalhes(itemIds: string[]): Promise<CandidatoAviso[]>
   /** Reivindica o aviso de forma atômica: grava a marca só se ainda estava vazia. Devolve se foi esta chamada que ganhou. */
   reivindicar(itemId: string, tipo: TipoAvisoPessoal, em: Date): Promise<boolean>
+  /**
+   * De quem é cada item (usuário do vínculo; nulo sem conta). Consulta leve, sem os detalhes: serve para cortar a
+   * rodada sem separar os escalados de uma mesma pessoa.
+   */
+  usuariosDosItens(itemIds: string[]): Promise<Map<string, string | null>>
   /** Reivindica vários itens numa ida só (os escalados de uma pessoa). Devolve os ids que esta chamada ganhou. */
   reivindicarVarios(itemIds: string[], tipo: TipoAvisoPessoal, em: Date): Promise<string[]>
   /**
@@ -222,7 +227,14 @@ export const ORCAMENTO_RODADA_MS = 7000
 /** Ordem de envio: primeiro o que é da hora, depois o que pode esperar. */
 const PRIORIDADE: Record<TipoAviso, number> = { entrada: 0, reforco: 0, saida: 0, resumo_lider: 0, vespera: 1, escalado: 2 }
 
+/**
+ * Teto de avisos por rodada. A lista é ordenada por prioridade e cortada antes de carregar os detalhes, para a
+ * leitura não gastar o orçamento: o que fica de fora não é marcado e sai no tique seguinte.
+ */
+export const MAX_AVISOS_POR_RODADA = 300
+
 export type OpcoesRodada = {
+  maxAvisos?: number
   paralelos?: number
   orcamentoMs?: number
   /** Relógio em ms para o orçamento (os testes trocam por um relógio falso). */
@@ -257,8 +269,9 @@ export async function enviarAvisos(banco: BancoAvisos, enviar: EnviarPush, agora
   const podeComecar = () => relogio() - inicioRodada < orcamento
 
   const resumo: ResumoAvisos = { enviados: 0, falhas: 0, inscricoes_removidas: 0 }
-  const devidos: AvisoDevido[] = await banco.listarDevidos(agora)
-  if (devidos.length === 0) return resumo
+  const todos: AvisoDevido[] = await banco.listarDevidos(agora)
+  if (todos.length === 0) return resumo
+  const devidos = await cortarRodada(banco, todos, opcoes.maxAvisos ?? MAX_AVISOS_POR_RODADA)
 
   const detalhes = await banco.carregarDetalhes([...new Set(devidos.map((d) => d.itemId))])
   const porId = new Map(detalhes.filter((c) => c.vinculoAtivo && c.igrejaAtiva).map((c) => [c.id, c]))
@@ -315,6 +328,35 @@ export async function enviarAvisos(banco: BancoAvisos, enviar: EnviarPush, agora
   tarefas.sort((a, b) => a.prioridade - b.prioridade || a.ordem - b.ordem)
   await executarComLimite(tarefas.map((t) => t.rodar), opcoes.paralelos ?? PARALELOS_POR_RODADA, podeComecar)
   return resumo
+}
+
+/**
+ * Ordena os devidos por prioridade (da hora, depois véspera, depois escalado) e fica com no máximo `teto`.
+ * Os escalados entram por pessoa, inteiros: se os de uma pessoa não cabem, ficam todos para o próximo tique
+ * (a não ser que ela seja a primeira da rodada, e então entram todos). Só consulta de quem é cada escalado
+ * quando sobra lugar para eles.
+ */
+async function cortarRodada(banco: BancoAvisos, devidos: AvisoDevido[], teto: number): Promise<AvisoDevido[]> {
+  const ordenados = devidos.map((d, i) => ({ d, i })).sort((a, b) => PRIORIDADE[a.d.tipo] - PRIORIDADE[b.d.tipo] || a.i - b.i).map((x) => x.d)
+  const escalados = ordenados.filter((d) => d.tipo === 'escalado')
+  const selecionados = ordenados.filter((d) => d.tipo !== 'escalado').slice(0, teto)
+  let lugares = teto - selecionados.length
+  if (lugares <= 0 || escalados.length === 0) return selecionados
+
+  const donos = await banco.usuariosDosItens([...new Set(escalados.map((d) => d.itemId))])
+  const grupos = new Map<string, AvisoDevido[]>()
+  for (const d of escalados) {
+    // item sem dono conhecido fica sozinho (a rodada o descarta depois, como antes)
+    const chave = donos.get(d.itemId) ?? `item:${d.itemId}`
+    grupos.set(chave, [...(grupos.get(chave) ?? []), d])
+  }
+  for (const grupo of grupos.values()) {
+    if (grupo.length > lugares && selecionados.length > 0) break
+    selecionados.push(...grupo)
+    lugares -= grupo.length
+    if (lugares <= 0) break
+  }
+  return selecionados
 }
 
 /** Resumo do líder: carrega, envia e só então marca (ou marca direto quando ninguém tem aviso ativo). */

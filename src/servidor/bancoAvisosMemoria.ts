@@ -61,6 +61,12 @@ export function criarBancoAvisosMemoria(): BancoAvisosMemoria {
       c[campo] = new Date(em)
       return true
     },
+    async usuariosDosItens(itemIds) {
+      const ids = new Set(itemIds)
+      const mapa = new Map(b.candidatos.filter((c) => ids.has(c.id)).map((c) => [c.id, c.usuarioId] as const))
+      await Promise.resolve()
+      return mapa
+    },
     async reivindicarVarios(itemIds, tipo, em) {
       const ganhos: string[] = []
       for (const id of itemIds) if (await b.reivindicar(id, tipo, em)) ganhos.push(id)

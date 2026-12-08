@@ -566,6 +566,88 @@ describe('enviarAvisos: prioridade, paralelismo e orçamento de tempo', () => {
   })
 })
 
+describe('enviarAvisos: teto de avisos por rodada, ordenado antes de carregar os detalhes', () => {
+  const sabado18h = new Date('2026-12-12T21:00:00Z')
+  const sabado10h = new Date('2026-12-12T13:00:00Z')
+  const candidato = (id: string, usuarioId: string, extra: Partial<CandidatoMemoria> = {}): CandidatoMemoria => ({
+    ...item(), id, eventoId: `ev-${id}`, usuarioId, vinculoAtivo: true, igrejaAtiva: true,
+    eventoNome: 'Culto de domingo', localNome: 'Templo', escalaAlterada: false, inicio: h('19:00', 13), fim: h('21:00', 13), ...extra,
+  })
+  const escalado = (id: string, usuarioId: string, semana: number) =>
+    candidato(id, usuarioId, { avisoEscaladoEm: null, criadoEm: new Date('2026-12-12T12:00:00Z'), inicio: h('19:00', 13 + 7 * semana), fim: h('21:00', 13 + 7 * semana) })
+  /** Conta quantos ids carregarDetalhes recebeu em cada chamada. */
+  function espiarDetalhes() {
+    const pedidos: number[] = []
+    const original = banco.carregarDetalhes
+    banco.carregarDetalhes = async (ids) => {
+      pedidos.push(ids.length)
+      return original(ids)
+    }
+    return pedidos
+  }
+
+  it('2000 vésperas e 1 aviso de entrada: a entrada sai na primeira rodada e só 300 detalhes são carregados', async () => {
+    banco.candidatos.length = 0
+    banco.inscricoes.length = 0
+    for (let i = 0; i < 2000; i++) banco.candidatos.push(candidato(`vespera-${String(i).padStart(4, '0')}`, `u-${i}`))
+    banco.candidatos.push(candidato('zz-entrada', DIEGO, { eventoNome: 'Culto de jovens', inicio: new Date('2026-12-12T21:10:00Z'), fim: new Date('2026-12-12T23:00:00Z') }))
+    banco.inscricoes.push({ usuarioId: DIEGO, ...assin('diego-celular') })
+    const pedidos = espiarDetalhes()
+    const { enviar, envios } = remetente()
+    await enviarAvisos(banco, enviar, sabado18h)
+    expect(envios.map((e) => e.carga.tag)).toEqual(['entrada:zz-entrada'])
+    expect(pedidos).toEqual([300])
+    expect(banco.candidatos.filter((c) => c.avisoVesperaEm !== null)).toHaveLength(299)
+    // as que ficaram de fora não têm marca e saem nos tiques seguintes
+    await enviarAvisos(banco, enviar, new Date(sabado18h.getTime() + 60_000))
+    expect(banco.candidatos.filter((c) => c.avisoVesperaEm !== null)).toHaveLength(599)
+  })
+
+  it('o corte não separa os escalados de uma pessoa: se não cabem, ficam todos para o próximo tique', async () => {
+    banco.candidatos.length = 0
+    banco.inscricoes.length = 0
+    // 298 vésperas (sábado 18h) e, no mesmo minuto, 5 escalados novos da Ana: 303 avisos
+    for (let i = 0; i < 298; i++) banco.candidatos.push(candidato(`vespera-${String(i).padStart(3, '0')}`, `u-${i}`))
+    for (let s = 0; s < 5; s++) banco.candidatos.push(escalado(`ana-${s}`, 'u-ana', s + 1))
+    banco.inscricoes.push({ usuarioId: 'u-ana', ...assin('ana') })
+    const { enviar, envios } = remetente()
+    await enviarAvisos(banco, enviar, sabado18h)
+    expect(banco.candidatos.filter((c) => c.avisoVesperaEm !== null)).toHaveLength(298)
+    expect(banco.candidatos.filter((c) => c.usuarioId === 'u-ana' && c.avisoEscaladoEm !== null)).toHaveLength(0)
+    expect(envios.filter((e) => e.endpoint.endsWith('/ana'))).toHaveLength(0)
+    await enviarAvisos(banco, enviar, new Date(sabado18h.getTime() + 60_000))
+    expect(banco.candidatos.filter((c) => c.usuarioId === 'u-ana' && c.avisoEscaladoEm !== null)).toHaveLength(5)
+    expect(envios.filter((e) => e.endpoint.endsWith('/ana')).map((e) => e.carga.titulo)).toEqual(['Você foi escalado em 5 datas'])
+  })
+
+  it('uma pessoa com mais escalados que o teto entra inteira quando é a primeira da rodada', async () => {
+    banco.candidatos.length = 0
+    banco.inscricoes.length = 0
+    for (let s = 0; s < 320; s++) banco.candidatos.push(escalado(`bia-${String(s).padStart(3, '0')}`, 'u-bia', 1 + (s % 12)))
+    banco.inscricoes.push({ usuarioId: 'u-bia', ...assin('bia') })
+    const { enviar, envios } = remetente()
+    await enviarAvisos(banco, enviar, sabado10h)
+    expect(banco.candidatos.every((c) => c.avisoEscaladoEm !== null)).toBe(true)
+    expect(envios.map((e) => e.carga.titulo)).toEqual(['Você foi escalado em 320 datas'])
+  })
+
+  it('sem lugar sobrando para escalados, nem consulta de quem é cada um', async () => {
+    banco.candidatos.length = 0
+    for (let i = 0; i < 300; i++) banco.candidatos.push(candidato(`vespera-${String(i).padStart(3, '0')}`, `u-${i}`))
+    banco.candidatos.push(escalado('ana-0', 'u-ana', 1))
+    let consultas = 0
+    const original = banco.usuariosDosItens
+    banco.usuariosDosItens = async (ids) => {
+      consultas++
+      return original(ids)
+    }
+    const { enviar } = remetente()
+    await enviarAvisos(banco, enviar, sabado18h)
+    expect(consultas).toBe(0)
+    expect(banco.candidatos.find((c) => c.id === 'ana-0')?.avisoEscaladoEm).toBeNull()
+  })
+})
+
 describe('tratarPedidoAvisos', () => {
   const pedido = (cabecalhos: Record<string, string> = {}, metodo = 'POST') =>
     new Request('https://exemplo.netlify.app/.netlify/functions/enviar-avisos', { method: metodo, headers: cabecalhos })

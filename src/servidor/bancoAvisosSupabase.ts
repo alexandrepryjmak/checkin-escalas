@@ -118,6 +118,28 @@ export function criarBancoAvisosSupabase(cliente: Cliente = criarClienteServico(
       return (linhas ?? []).length === 1
     },
 
+    async usuariosDosItens(itemIds) {
+      // só item e vínculo, em lotes de 100 pedidos em paralelo de 5 em 5 (leve perto de carregarDetalhes)
+      const lotes: string[][] = []
+      for (let i = 0; i < itemIds.length; i += LOTE) lotes.push(itemIds.slice(i, i + LOTE))
+      const vinculoDoItem = new Map<string, string>()
+      for (let i = 0; i < lotes.length; i += 5) {
+        const respostas = await Promise.all(lotes.slice(i, i + 5).map((ids) => cliente.from('itens_escala').select('id, vinculo_id').in('id', ids)))
+        for (const r of respostas) {
+          falhou('itens_escala', r.error)
+          for (const l of (r.data ?? []) as { id: string; vinculo_id: string }[]) vinculoDoItem.set(l.id, l.vinculo_id)
+        }
+      }
+      const idsVinculos = unicos([...vinculoDoItem.values()])
+      const usuarioDoVinculo = new Map<string, string | null>()
+      for (let i = 0; i < idsVinculos.length; i += LOTE) {
+        const { data: linhas, error } = await cliente.from('vinculos').select('id, usuario_id').in('id', idsVinculos.slice(i, i + LOTE))
+        falhou('vinculos', error)
+        for (const v of (linhas ?? []) as { id: string; usuario_id: string | null }[]) usuarioDoVinculo.set(v.id, v.usuario_id)
+      }
+      return new Map([...vinculoDoItem].map(([item, vinculo]) => [item, usuarioDoVinculo.get(vinculo) ?? null]))
+    },
+
     async reivindicarVarios(itemIds, tipo, em) {
       if (itemIds.length === 0) return []
       const campo = COLUNA_DO_AVISO[tipo]
